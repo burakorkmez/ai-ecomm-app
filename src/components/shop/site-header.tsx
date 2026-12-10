@@ -1,60 +1,77 @@
 import Link from "next/link";
-import { HeartIcon, MenuIcon, ShoppingBagIcon, UserIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { HeartIcon, MenuIcon } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { categories } from "@/lib/fake-data";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { ThemeToggle } from "./theme-toggle";
-
-export const STORE_NAME = "Maison";
+import { Logo, STORE_NAME } from "./logo";
+import { SearchBox } from "./search-box";
+import { AccountMenu, CartButton, MobileSearch } from "./header-actions";
 
 const NAV = [
   { href: "/products", label: "Shop all" },
   { href: "/products?sort=newest", label: "New in" },
-  { href: "/products?maxPrice=100", label: "Gifts under $100" },
+  { href: "/products?price=0-100", label: "Gifts under $100" },
+  { href: "/compare", label: "Compare" },
 ];
+
+// Links styled as buttons (Base UI <Button> would add button semantics to an <a>).
+const iconLink = buttonVariants({ variant: "ghost", size: "icon" });
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4 sm:px-6">
+    <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
+      <div className="mx-auto flex h-18 max-w-7xl items-center gap-6 px-4 sm:px-6">
         <Sheet>
           <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" />}>
             <MenuIcon />
           </SheetTrigger>
-          <SheetContent side="left" className="p-6">
+          <SheetContent side="left" className="overflow-y-auto p-6">
             <SheetTitle className="font-heading text-2xl">{STORE_NAME}</SheetTitle>
-            <nav className="flex flex-col gap-4 text-lg">
+            <nav className="flex flex-col gap-4 font-heading text-xl">
               {NAV.map((item) => (
-                <SheetClose key={item.href} render={<Link href={item.href} />}>
+                <SheetClose key={item.href} nativeButton={false} render={<Link href={item.href} />}>
                   {item.label}
                 </SheetClose>
               ))}
             </nav>
+            <div className="border-t pt-5">
+              <p className="text-[0.7rem] tracking-wider text-muted-foreground uppercase">Categories</p>
+              <nav className="mt-3 flex flex-col gap-3">
+                {categories.map((c) => (
+                  <SheetClose key={c.slug} nativeButton={false} render={<Link href={`/categories/${c.slug}`} />}>
+                    {c.name}
+                  </SheetClose>
+                ))}
+              </nav>
+            </div>
+            <nav className="mt-auto flex flex-col gap-3 border-t pt-5 text-muted-foreground">
+              <SheetClose nativeButton={false} render={<Link href="/account" />}>Account</SheetClose>
+              <SheetClose nativeButton={false} render={<Link href="/account/orders" />}>Orders</SheetClose>
+              <SheetClose nativeButton={false} render={<Link href="/wishlist" />}>Wishlist</SheetClose>
+            </nav>
           </SheetContent>
         </Sheet>
 
-        <Link href="/" className="font-heading text-2xl tracking-tight">
-          {STORE_NAME}
-        </Link>
+        <Logo />
 
-        <nav className="hidden gap-6 text-sm text-muted-foreground md:flex">
+        <nav className="hidden gap-7 text-sm md:flex">
           {NAV.map((item) => (
-            <Link key={item.href} href={item.href} className="transition-colors hover:text-foreground">
+            <Link key={item.href} href={item.href} className="text-muted-foreground transition-colors hover:text-foreground">
               {item.label}
             </Link>
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1">
-          <ThemeToggle />
-          <Button variant="ghost" size="icon" aria-label="Wishlist" render={<Link href="/wishlist" />}>
+        <SearchBox className="ml-auto hidden w-64 lg:block xl:w-72" />
+
+        <div className="ml-auto flex items-center gap-0.5 lg:ml-0">
+          <MobileSearch />
+          <Link href="/wishlist" aria-label="Wishlist" className={cn(iconLink, "hidden sm:inline-flex")}>
             <HeartIcon />
-          </Button>
-          <Button variant="ghost" size="icon" aria-label="Account" render={<Link href="/account" />}>
-            <UserIcon />
-          </Button>
-          <Button variant="ghost" size="icon" aria-label="Cart" render={<Link href="/cart" />}>
-            <ShoppingBagIcon />
-          </Button>
+          </Link>
+          <AccountMenu />
+          <CartButton />
         </div>
       </div>
     </header>

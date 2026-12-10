@@ -1,0 +1,210 @@
+"use client";
+
+import { useState } from "react";
+import { Loader2Icon, MailIcon, RotateCcwIcon } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { AdminOrder } from "@/lib/fake-admin-data";
+import { orderStatusLabel, type OrderStatus } from "@/lib/fake-data";
+import { formatPrice } from "@/lib/utils";
+
+const STATUS_ITEMS = Object.entries(orderStatusLabel).map(([value, label]) => ({ value, label }));
+const CARRIERS = ["UPS", "USPS", "FedEx", "DHL"].map((c) => ({ value: c, label: c }));
+
+export function ResendConfirmationButton({ email }: { email: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        setTimeout(() => {
+          setBusy(false);
+          toast.success("Confirmation re-sent", { description: email });
+        }, 900);
+      }}
+    >
+      {busy ? <Loader2Icon className="animate-spin" /> : <MailIcon />}
+      Resend confirmation
+    </Button>
+  );
+}
+
+export function RefundDialog({ order }: { order: AdminOrder }) {
+  const maxCents = order.totalCents - order.refundedCents;
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState((maxCents / 100).toFixed(2));
+  const [restock, setRestock] = useState<string[]>([]);
+  const cents = Math.round(Number(amount) * 100);
+  const valid = cents > 0 && cents <= maxCents;
+
+  function confirm() {
+    setOpen(false);
+    toast.success(`Refund of ${formatPrice(cents)} issued`, {
+      description: restock.length ? `${restock.length} line${restock.length > 1 ? "s" : ""} restocked` : "No items restocked",
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="outline" disabled={maxCents <= 0 || order.status === "pending"} />}>
+        <RotateCcwIcon /> Refund
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Refund {order.number}</DialogTitle>
+          <DialogDescription>
+            Refunds go back to {order.payment}. Up to {formatPrice(maxCents)} can be refunded.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-1.5">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="refund-amount">Amount</Label>
+            <button
+              type="button"
+              className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              onClick={() => setAmount((maxCents / 100).toFixed(2))}
+            >
+              Refund max
+            </button>
+          </div>
+          <div className="relative">
+            <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">$</span>
+            <Input
+              id="refund-amount"
+              type="number"
+              min={0}
+              max={maxCents / 100}
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              aria-invalid={!valid}
+              className="pl-6 tabular-nums"
+            />
+          </div>
+          {!valid && <p className="text-xs text-destructive">Enter an amount between $0.01 and {formatPrice(maxCents)}.</p>}
+        </div>
+
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-sm font-medium">Restock items</legend>
+          {order.items.map((it) => {
+            const id = `restock-${it.slug}`;
+            return (
+              <label key={it.slug} htmlFor={id} className="flex items-center gap-3 rounded-lg border p-2.5 text-sm">
+                <Checkbox
+                  id={id}
+                  checked={restock.includes(it.slug)}
+                  onCheckedChange={(c) => setRestock((r) => (c ? [...r, it.slug] : r.filter((s) => s !== it.slug)))}
+                />
+                <span className="min-w-0 flex-1 truncate">
+                  {it.qty} × {it.name}
+                  {it.options && <span className="text-muted-foreground"> · {it.options}</span>}
+                </span>
+                <span className="text-muted-foreground tabular-nums">{formatPrice(it.unitPriceCents * it.qty)}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+          <Button variant="destructive" disabled={!valid} onClick={confirm}>
+            Refund {valid ? formatPrice(cents) : ""}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function FulfillmentCard({ order }: { order: AdminOrder }) {
+  const [status, setStatus] = useState<OrderStatus>(order.status);
+  const [carrier, setCarrier] = useState(order.carrier ?? "UPS");
+  const [tracking, setTracking] = useState(order.trackingNumber ?? "");
+  const [notify, setNotify] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setTimeout(() => {
+      setSaving(false);
+      toast.success("Order updated", {
+        description: `${orderStatusLabel[status]}${notify ? ` · ${order.customer.email} notified` : ""}`,
+      });
+    }, 700);
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Fulfillment</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={save} className="grid gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="order-status">Status</Label>
+            <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => v && setStatus(v as OrderStatus)}>
+              <SelectTrigger id="order-status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_ITEMS.map((s) => (
+                  <SelectItem key={s.value} value={s.value}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-[7rem_1fr] gap-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="carrier">Carrier</Label>
+              <Select items={CARRIERS} value={carrier} onValueChange={(v) => v && setCarrier(v)}>
+                <SelectTrigger id="carrier" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CARRIERS.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      {c.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="tracking">Tracking number</Label>
+              <Input id="tracking" value={tracking} onChange={(e) => setTracking(e.target.value)} className="font-mono text-xs" />
+            </div>
+          </div>
+          <Label className="font-normal text-muted-foreground">
+            <Checkbox checked={notify} onCheckedChange={(c) => setNotify(c)} />
+            Email the customer about this update
+          </Label>
+          <Button type="submit" disabled={saving}>
+            {saving && <Loader2Icon className="animate-spin" />}
+            Save fulfillment
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

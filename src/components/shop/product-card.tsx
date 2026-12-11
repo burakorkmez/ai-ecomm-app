@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { StarIcon } from "lucide-react";
 import { cn, formatPrice } from "@/lib/utils";
-import { categoryName, LOW_STOCK, type Product } from "@/lib/fake-data";
+import { LOW_STOCK, type Product } from "@/lib/catalog";
 import { CompareToggle, WishlistButton } from "./product-actions";
 
 /** `eager` for cards in the first visible row (they are often the LCP). */
@@ -34,7 +34,7 @@ export function ProductCard({ product, sizes = "(min-width: 1024px) 25vw, 50vw",
 
       <div className="mt-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[0.7rem] tracking-wider text-muted-foreground uppercase">{categoryName(product.category)}</p>
+          <p className="text-[0.7rem] tracking-wider text-muted-foreground uppercase">{product.categoryName}</p>
           <h3 className="mt-1 line-clamp-2 font-medium sm:truncate">
             {/* Stretched link: the whole card is clickable; the buttons sit above it (z-10). */}
             <Link href={`/products/${product.slug}`} className="after:absolute after:inset-0">
@@ -54,7 +54,7 @@ export function ProductCard({ product, sizes = "(min-width: 1024px) 25vw, 50vw",
           {product.compareAtCents && <s className="text-muted-foreground">{formatPrice(product.compareAtCents)}</s>}
         </p>
         {product.stock <= LOW_STOCK ? (
-          <span className="text-xs text-caramel">Only {product.stock} left</span>
+          <span className="text-xs text-caramel">{product.stock === 0 ? "Sold out" : `Only ${product.stock} left`}</span>
         ) : (
           product.colors &&
           product.colors.length > 1 && (

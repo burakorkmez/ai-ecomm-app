@@ -2,9 +2,10 @@ import Link from "next/link";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { categories, categoryName, products, searchProducts, type Product } from "@/lib/fake-data";
+import { PRICE_RANGES, type Category, type Product } from "@/lib/catalog";
+import { getCatalog, searchCatalog } from "@/server/catalog";
 import { cn } from "@/lib/utils";
-import { FilterForm, MobileFilters, PRICE_RANGES, SortSelect, type Facets, type Filters } from "./filters";
+import { FilterForm, MobileFilters, SortSelect, type Facets, type Filters } from "./filters";
 import { ProductCard } from "./product-card";
 import { AskStylistButton } from "./stylist-chat";
 
@@ -28,9 +29,10 @@ function parseFilters(sp: SearchParams): Filters {
   };
 }
 
-// ponytail: in-memory filtering over 12 fake products; becomes a Postgres query (Phase 3).
+// Text search is Postgres full-text (searchCatalog); the facet filters run over the cached catalog.
+// ponytail: filters in JS over the whole catalog; move them into the SQL query past ~1k products.
 function applyFilters(f: Filters, pool: Product[]) {
-  let r = f.q ? searchProducts(f.q, pool) : pool;
+  let r = pool;
   if (f.categories.length) r = r.filter((p) => f.categories.includes(p.category));
   if (f.price) {
     const [min, max] = f.price.split("-").map(Number);
@@ -49,7 +51,7 @@ function applyFilters(f: Filters, pool: Product[]) {
   return sorted;
 }
 
-function facetsFor(pool: Product[]): Facets {
+function facetsFor(pool: Product[], categories: Category[]): Facets {
   const colors = new Map(pool.flatMap((p) => p.colors ?? []).map((c) => [c.name, c]));
   const sizes = new Set(pool.flatMap((p) => p.sizes ?? []));
   return {
@@ -63,9 +65,12 @@ function facetsFor(pool: Product[]): Facets {
 export async function ProductListing({ searchParams, category }: { searchParams: Promise<SearchParams>; category?: string }) {
   const sp = await searchParams;
   const filters = parseFilters(sp);
-  const pool = category ? products.filter((p) => p.category === category) : products;
+  const { products, categories } = await getCatalog();
+  const matched = filters.q ? await searchCatalog(filters.q) : products;
+  const pool = category ? matched.filter((p) => p.category === category) : matched;
   const results = applyFilters(filters, pool);
-  const facets = facetsFor(filters.q ? searchProducts(filters.q, pool) : pool);
+  const facets = facetsFor(pool, categories);
+  const categoryName = (slug: string) => categories.find((c) => c.slug === slug)?.name ?? slug;
 
   const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const page = Math.min(filters.page, pages);

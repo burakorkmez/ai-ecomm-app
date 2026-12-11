@@ -5,12 +5,14 @@ import { HeartIcon } from "lucide-react";
 import { ProductCard } from "@/components/shop/product-card";
 import { useStore } from "@/components/shop/store";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { getProduct, type Product } from "@/lib/fake-data";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { Product } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 
 export function WishlistGrid() {
-  const { wishlist, addToCart } = useStore();
-  const items = wishlist.map(getProduct).filter((p): p is Product => !!p);
+  const { wishlist, addToCart, catalog, ready } = useStore();
+  const items = wishlist.map(catalog.getProduct).filter((p): p is Product => !!p);
+  if (!ready) return <Skeleton className="h-96 rounded-2xl" />;
 
   if (!items.length)
     return (

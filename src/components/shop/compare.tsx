@@ -5,14 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CheckIcon, SparklesIcon, StarIcon, XIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { categoryName, getProduct, LOW_STOCK, products, type Product } from "@/lib/fake-data";
+import { LOW_STOCK, type Product } from "@/lib/catalog";
 import { cn, formatPrice } from "@/lib/utils";
 import { ProductCard } from "./product-card";
-import { MAX_COMPARE, useStore } from "./store";
+import { MAX_COMPARE, useCatalog, useStore } from "./store";
 
 function useCompared() {
-  const { compare } = useStore();
-  return compare.map(getProduct).filter((p): p is Product => !!p);
+  const { compare, catalog } = useStore();
+  return compare.map(catalog.getProduct).filter((p): p is Product => !!p);
 }
 
 /** Floating bar while 1+ pieces are queued for comparison. */
@@ -73,6 +73,7 @@ function verdict(items: Product[]) {
 export function CompareView() {
   const { toggleCompare, clearCompare, addToCart } = useStore();
   const items = useCompared();
+  const { products } = useCatalog();
 
   if (items.length === 0) {
     return (
@@ -104,8 +105,8 @@ export function CompareView() {
         <StarIcon className="size-3.5 fill-caramel text-caramel" /> {p.rating} <span className="text-muted-foreground">({p.reviewCount})</span>
       </span>
     )],
-    ["Category", (p) => categoryName(p.category)],
-    ["Availability", (p) => (p.stock <= LOW_STOCK ? <span className="text-caramel">Only {p.stock} left</span> : "In stock")],
+    ["Category", (p) => p.categoryName],
+    ["Availability", (p) => (p.stock === 0 ? "Sold out" : p.stock <= LOW_STOCK ? <span className="text-caramel">Only {p.stock} left</span> : "In stock")],
     ["Colors", (p) => p.colors?.map((c) => c.name).join(", ") ?? "—"],
     ["Sizes", (p) => p.sizes?.join(" · ") ?? "One size"],
     ...specLabels.map((label): [string, (p: Product) => React.ReactNode] => [label, (p) => p.specs.find(([l]) => l === label)?.[1] ?? "—"]),

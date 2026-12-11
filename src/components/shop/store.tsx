@@ -1,17 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { createContext, use, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { getProduct, seedCart, seedWishlist, type CartLine } from "@/lib/fake-data";
+import { lineKey, variantOf, type CartLine, type Catalog, type Product } from "@/lib/catalog";
+import * as cartActions from "@/server/cart";
 
-// ponytail: in-memory fake for the UI phase. Cart + wishlist become server actions with
-// useOptimistic in Phase 4; the compare tray stays client-side (localStorage) per PLAN.md.
+// Cart and wishlist are server state (src/server/cart.ts): the UI updates instantly, then adopts what the
+// action returns (or rolls back on error). The compare tray stays client-side (localStorage) per PLAN.md.
 
 export const MAX_COMPARE = 4;
-export const lineKey = (l: Omit<CartLine, "qty">) => [l.slug, l.color, l.size].join("|");
+export { lineKey };
 
 type Store = {
+  catalog: Catalog & { getProduct: (slug: string) => Product | undefined };
   cart: CartLine[];
+  /** false until the session's cart/wishlist arrive; pages show a skeleton instead of a misleading empty state */
+  ready: boolean;
   cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
   chatOpen: boolean;
@@ -24,16 +29,19 @@ type Store = {
   compare: string[];
   toggleCompare: (slug: string) => void;
   clearCompare: () => void;
+  hydrate: (cart: CartLine[], wishlist: string[]) => void;
 };
 
 const StoreContext = createContext<Store | null>(null);
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [cart, setCart] = useState(seedCart);
+export function StoreProvider({ catalog, children }: { catalog: Catalog; children: React.ReactNode }) {
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [ready, setReady] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [wishlist, setWishlist] = useState(seedWishlist);
+  const [wishlist, setWishlist] = useState<string[]>([]);
   const [compare, setCompare] = useState<string[]>([]);
+  const getProduct = (slug: string) => catalog.products.find((p) => p.slug === slug);
 
   useEffect(() => {
     const saved = localStorage.getItem("compare");
@@ -46,29 +54,59 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("compare", JSON.stringify(next));
   };
 
+  /** Optimistic cart write: show `next` now, then trust the server's answer. */
+  function syncCart(next: CartLine[], action: () => Promise<CartLine[]>) {
+    const before = cart;
+    setCart(next);
+    action().then(setCart, (err: Error) => {
+      setCart(before);
+      toast.error("Couldn’t update your bag", { description: err.message });
+    });
+  }
+  const lineOf = (key: string) => cart.find((l) => lineKey(l) === key);
+
   const store: Store = {
+    catalog: { ...catalog, getProduct },
     cart,
+    ready,
     cartOpen,
     setCartOpen,
     chatOpen,
     setChatOpen,
     addToCart(line, openDrawer = true) {
       const key = lineKey(line);
-      setCart((c) =>
-        c.some((l) => lineKey(l) === key)
-          ? c.map((l) => (lineKey(l) === key ? { ...l, qty: l.qty + line.qty } : l))
-          : [...c, line],
-      );
+      const exists = cart.some((l) => lineKey(l) === key);
+      syncCart(exists ? cart.map((l) => (lineKey(l) === key ? { ...l, qty: l.qty + line.qty } : l)) : [...cart, line], () => cartActions.addToCart(line));
       if (openDrawer) setCartOpen(true);
       else toast("Added to bag", { description: getProduct(line.slug)?.name });
     },
-    setQty: (key, qty) => setCart((c) => c.map((l) => (lineKey(l) === key ? { ...l, qty: Math.max(1, qty) } : l))),
-    removeLine: (key) => setCart((c) => c.filter((l) => lineKey(l) !== key)),
+    setQty(key, qty) {
+      const line = lineOf(key);
+      if (!line || qty < 1) return;
+      syncCart(cart.map((l) => (lineKey(l) === key ? { ...l, qty } : l)), () => cartActions.setCartQty({ ...line, qty }));
+    },
+    removeLine(key) {
+      const line = lineOf(key);
+      if (line) syncCart(cart.filter((l) => lineKey(l) !== key), () => cartActions.setCartQty({ ...line, qty: 0 }));
+    },
     wishlist,
     toggleWishlist(slug) {
       const saved = wishlist.includes(slug);
-      setWishlist((w) => (saved ? w.filter((s) => s !== slug) : [...w, slug]));
-      toast(saved ? "Removed from wishlist" : "Saved to wishlist", { description: getProduct(slug)?.name });
+      const before = wishlist;
+      setWishlist(saved ? wishlist.filter((s) => s !== slug) : [...wishlist, slug]);
+      cartActions.toggleWishlist(slug).then(
+        (now) => {
+          if (now === null) {
+            setWishlist(before);
+            return void toast("Sign in to save pieces", { action: <Link href="/auth/sign-in" className="ml-auto text-sm font-medium underline underline-offset-4">Sign in</Link> });
+          }
+          toast(now ? "Saved to wishlist" : "Removed from wishlist", { description: getProduct(slug)?.name });
+        },
+        () => {
+          setWishlist(before);
+          toast.error("Couldn’t update your wishlist");
+        },
+      );
     },
     compare,
     toggleCompare(slug) {
@@ -77,9 +115,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       saveCompare([...compare, slug]);
     },
     clearCompare: () => saveCompare([]),
+    hydrate(nextCart, nextWishlist) {
+      setCart(nextCart);
+      setWishlist(nextWishlist);
+      setReady(true);
+    },
   };
 
   return <StoreContext value={store}>{children}</StoreContext>;
+}
+
+/** Rendered by the shop layout inside <Suspense>: hands the session's cart and wishlist to the store. */
+export function HydrateStore({ cart, wishlist }: { cart: CartLine[]; wishlist: string[] }) {
+  const { hydrate } = useStore();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate is recreated each render; re-run only on new server data
+  useEffect(() => hydrate(cart, wishlist), [cart, wishlist]);
+  return null;
 }
 
 export function useStore() {
@@ -88,12 +139,16 @@ export function useStore() {
   return store;
 }
 
-/** Cart lines joined with product data + totals. */
+export const useCatalog = () => useStore().catalog;
+
+/** Cart lines joined with product data + totals (priced per variant). */
 export function useCartDetails() {
-  const { cart } = useStore();
+  const { cart, catalog } = useStore();
   const lines = cart.flatMap((l) => {
-    const product = getProduct(l.slug);
-    return product ? [{ ...l, key: lineKey(l), product, lineTotalCents: product.priceCents * l.qty }] : [];
+    const product = catalog.getProduct(l.slug);
+    if (!product) return [];
+    const unitPriceCents = variantOf(product, l)?.priceCents ?? product.priceCents;
+    return [{ ...l, key: lineKey(l), product, unitPriceCents, lineTotalCents: unitPriceCents * l.qty }];
   });
   const subtotalCents = lines.reduce((sum, l) => sum + l.lineTotalCents, 0);
   const count = lines.reduce((sum, l) => sum + l.qty, 0);

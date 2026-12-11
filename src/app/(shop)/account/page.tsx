@@ -4,34 +4,31 @@ import { MapPinIcon, SparklesIcon } from "lucide-react";
 import { DeleteAccountDialog, ProfileForm } from "@/components/account/account-forms";
 import { AddressLines, OrderCard } from "@/components/account/order";
 import { SectionHeading } from "@/components/shop/section-heading";
-import { orders, user } from "@/lib/fake-data";
+import { requireUser } from "@/lib/auth/server";
 import { formatDate } from "@/lib/utils";
+import { getMyOrders } from "@/server/orders";
 
 export const metadata: Metadata = { title: "Your account" };
-
-// ponytail: fake until the AI assistant persists conversations (Phase 6).
-const conversations = [
-  { id: "c1", title: "Gift for my sister under $100", date: "2026-12-04", messages: 6 },
-  { id: "c2", title: "Reading lamp for a small bedroom", date: "2026-11-15", messages: 4 },
-  { id: "c3", title: "Does the merino crew run small?", date: "2026-10-22", messages: 2 },
-];
 
 const card = "rounded-2xl border bg-card p-5 sm:p-6";
 const cardTitle = "font-heading text-xl font-medium";
 
-export default function AccountPage() {
+export default async function AccountPage() {
+  const [user, orders] = await Promise.all([requireUser(), getMyOrders()]);
+  const address = orders.find((o) => o.shippingAddress.line1)?.shippingAddress;
+  const firstName = user.name.split(" ")[0] || "there";
   return (
     <div className="space-y-12">
       <div className="space-y-2">
-        <SectionHeading as="h1" eyebrow="Your account" title={`Good to see you, ${user.firstName}.`} />
-        <p className="text-sm text-muted-foreground">Member since {formatDate(user.memberSince)}</p>
+        <SectionHeading as="h1" eyebrow="Your account" title={`Good to see you, ${firstName}.`} />
+        <p className="text-sm text-muted-foreground">Member since {formatDate(user.createdAt)}</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <section className={card}>
           <h2 className={cardTitle}>Profile</h2>
           <div className="mt-5">
-            <ProfileForm />
+            <ProfileForm name={user.name} email={user.email} />
           </div>
         </section>
         <section className={card}>
@@ -39,11 +36,17 @@ export default function AccountPage() {
             <h2 className={cardTitle}>Default address</h2>
             <MapPinIcon className="size-4 text-caramel" />
           </div>
-          <p className="mt-5 text-sm font-medium">{user.name}</p>
-          <AddressLines address={user.address} />
-          <p className="mt-5 border-t pt-4 text-xs leading-5 text-muted-foreground">
-            Saved from your last order. You can enter a different address at checkout.
-          </p>
+          {address ? (
+            <>
+              <p className="mt-5 text-sm font-medium">{address.name || user.name}</p>
+              <AddressLines address={address} />
+              <p className="mt-5 border-t pt-4 text-xs leading-5 text-muted-foreground">
+                Saved from your last order. You can enter a different address at checkout.
+              </p>
+            </>
+          ) : (
+            <p className="mt-5 text-sm text-muted-foreground">No address yet. The one you use at checkout is saved here.</p>
+          )}
         </section>
       </div>
 
@@ -55,6 +58,7 @@ export default function AccountPage() {
           </Link>
         </div>
         <div className="space-y-3">
+          {orders.length === 0 && <p className="rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">No orders yet.</p>}
           {orders.slice(0, 2).map((o) => (
             <OrderCard key={o.id} order={o} />
           ))}
@@ -66,21 +70,10 @@ export default function AccountPage() {
           <h2 className="font-heading text-2xl font-medium">Your AI conversations</h2>
           <p className="mt-1 text-sm text-muted-foreground">Chats with the Maison assistant are saved to your account.</p>
         </div>
-        <ul className="divide-y rounded-2xl border bg-card">
-          {conversations.map((c) => (
-            <li key={c.id} className="flex items-center gap-4 px-5 py-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary">
-                <SparklesIcon className="size-4 text-caramel" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{c.title}</span>
-                <span className="text-xs text-muted-foreground">
-                  {formatDate(c.date)} · {c.messages} messages
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
+        {/* ponytail: chats aren't persisted yet (PLAN.md Phase 8); list them here once they are. */}
+        <p className="flex items-center gap-3 rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">
+          <SparklesIcon className="size-4 shrink-0 text-caramel" /> No saved conversations yet.
+        </p>
       </section>
 
       <section className="rounded-2xl border border-destructive/30 p-5 sm:p-6">

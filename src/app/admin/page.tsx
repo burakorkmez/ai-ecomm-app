@@ -29,15 +29,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  adminOrders,
-  kpis,
-  lowStockVariants,
-  topProducts,
-  webhookFailures,
-} from "@/lib/fake-admin-data";
-import { user } from "@/lib/fake-data";
 import { cn, formatDate, formatPrice } from "@/lib/utils";
+import { requireAdmin } from "@/lib/auth/server";
+import { getDashboard } from "@/server/orders";
 
 export const metadata: Metadata = {
   title: { absolute: "Dashboard · Maison Admin" },
@@ -48,11 +42,12 @@ const viewAll = cn(
   "text-muted-foreground",
 );
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const [user, { kpis, revenueSeries, topProducts, lowStock: lowStockVariants, recentOrders, webhookFailures }] = await Promise.all([requireAdmin(), getDashboard()]);
   return (
     <>
       <PageHeader
-        title={`Good morning, ${user.firstName}`}
+        title={`Hello, ${user.name.split(" ")[0]}`}
         description="Here's how the store is doing today."
         actions={
           <>
@@ -101,7 +96,7 @@ export default function DashboardPage() {
 
         <section className="grid gap-6 xl:grid-cols-3">
           <div className="xl:col-span-2">
-            <RevenueChart />
+            <RevenueChart series={revenueSeries} />
           </div>
           <Card>
             <CardHeader>
@@ -164,7 +159,7 @@ export default function DashboardPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {adminOrders.slice(0, 8).map((o) => (
+                  {recentOrders.map((o) => (
                     <TableRow key={o.id}>
                       <TableCell className="pl-4 font-medium">
                         <Link
@@ -204,6 +199,7 @@ export default function DashboardPage() {
               </CardAction>
             </CardHeader>
             <CardContent className="grid gap-2.5">
+              {lowStockVariants.length === 0 && <p className="text-sm text-muted-foreground">Everything is well stocked.</p>}
               {lowStockVariants.slice(0, 7).map((v) => (
                 <div
                   key={v.sku}
@@ -236,6 +232,7 @@ export default function DashboardPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3 lg:grid-cols-3">
+              {webhookFailures.length === 0 && <p className="text-sm text-muted-foreground">None. Failed Stripe webhooks show up here once payments are connected.</p>}
               {webhookFailures.map((w) => (
                 <div
                   key={w.id}
@@ -250,10 +247,7 @@ export default function DashboardPage() {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-destructive">{w.error}</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {w.id} · {w.attempts}{" "}
-                    {w.attempts === 1 ? "attempt" : "attempts"}
-                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{w.id}</p>
                 </div>
               ))}
             </CardContent>

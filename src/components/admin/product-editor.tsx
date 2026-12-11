@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArchiveIcon,
   ChevronLeftIcon,
@@ -35,11 +36,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import type { AdminProduct, ProductStatus } from "@/lib/fake-admin-data";
-import { categories, categoryName, LOW_STOCK } from "@/lib/fake-data";
+import { LOW_STOCK, type AdminProduct, type Category, type ProductStatus } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
+import { saveProduct, setProductStatus } from "@/server/admin";
 
-const CATEGORY_ITEMS = categories.map((c) => ({ value: c.slug, label: c.name }));
 const STATUS_ITEMS = [
   { value: "active", label: "Active" },
   { value: "draft", label: "Draft" },
@@ -55,7 +55,7 @@ const slugify = (s: string) =>
     .replace(/^-|-$/g, "");
 const dollars = (cents?: number) => (cents ? (cents / 100).toFixed(2) : "");
 
-type VariantRow = { sku: string; color: string; size: string; price: string; compareAt: string; stock: string; threshold: string };
+type VariantRow = { id?: number; sku: string; color: string; size: string; price: string; compareAt: string; stock: string; threshold: string };
 
 function Field({ label, id, hint, children }: { label: string; id: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -67,7 +67,10 @@ function Field({ label, id, hint, children }: { label: string; id: string; hint?
   );
 }
 
-export function ProductEditor({ product }: { product?: AdminProduct }) {
+export function ProductEditor({ product, categories }: { product?: AdminProduct; categories: Category[] }) {
+  const CATEGORY_ITEMS = categories.map((c) => ({ value: c.slug, label: c.name }));
+  const categoryName = (slug: string) => categories.find((c) => c.slug === slug)?.name ?? slug;
+  const router = useRouter();
   const isNew = !product;
   const [name, setName] = useState(product?.name ?? "");
   const [slug, setSlug] = useState(product?.slug ?? "");
@@ -82,8 +85,9 @@ export function ProductEditor({ product }: { product?: AdminProduct }) {
   const [attributes, setAttributes] = useState<[string, string][]>(product?.specs ?? [["", ""]]);
   const [media, setMedia] = useState<string[]>(product?.gallery ?? []);
   const [variants, setVariants] = useState<VariantRow[]>(
-    (product?.variants ?? [{ sku: "", color: undefined, size: undefined, priceCents: 0, compareAtCents: undefined, stock: 0, lowStockThreshold: LOW_STOCK }]).map(
+    (product?.variants ?? [{ id: undefined, sku: "", color: undefined, size: undefined, priceCents: 0, compareAtCents: undefined, stock: 0, lowStockThreshold: LOW_STOCK }]).map(
       (v) => ({
+        id: v.id,
         sku: v.sku,
         color: v.color ?? "",
         size: v.size ?? "",
@@ -94,8 +98,8 @@ export function ProductEditor({ product }: { product?: AdminProduct }) {
       }),
     ),
   );
-  const [metaTitle, setMetaTitle] = useState(product ? `${product.name} | ${STORE_NAME}` : "");
-  const [metaDescription, setMetaDescription] = useState(product?.description.slice(0, 155) ?? "");
+  const [metaTitle, setMetaTitle] = useState(product ? (product.seoTitle ?? `${product.name} | ${STORE_NAME}`) : "");
+  const [metaDescription, setMetaDescription] = useState(product ? (product.seoDescription ?? product.description.slice(0, 155)) : "");
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -117,21 +121,46 @@ export function ProductEditor({ product }: { product?: AdminProduct }) {
     }, 1200);
   }
 
-  function save(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return toast.error("Product name is required");
+    const toCents = (v: string) => Math.round(Number(v) * 100) || 0;
     setSaving(true);
-    setTimeout(() => {
-      setSaving(false);
-      toast.success(isNew ? "Product created" : "Changes saved", { description: name });
-    }, 700);
+    const res = await saveProduct({
+      id: product?.id,
+      name,
+      slug,
+      category,
+      brand,
+      status,
+      description,
+      highlights: highlights.split("\n").map((h) => h.trim()).filter(Boolean),
+      tags,
+      specs: attributes.filter(([k, v]) => k.trim() && v.trim()),
+      images: media,
+      seoTitle: metaTitle,
+      seoDescription: metaDescription,
+      variants: variants.map((v) => ({
+        id: v.id,
+        sku: v.sku,
+        color: v.color,
+        size: v.size,
+        priceCents: toCents(v.price),
+        compareAtCents: toCents(v.compareAt) || undefined,
+        stock: Number(v.stock) || 0,
+        lowStockThreshold: Number(v.threshold) || 0,
+      })),
+    }).catch(() => ({ error: "Couldn’t save the product. Please try again.", id: undefined }));
+    setSaving(false);
+    if (res.error) return void toast.error(res.error);
+    toast.success(isNew ? "Product created" : "Changes saved", { description: name });
+    if (isNew) router.push(`/admin/products/${res.id}`);
   }
 
+  // ponytail: uploads need ImageKit keys (PLAN.md); until then only existing image URLs can be reordered or removed.
   function addFiles(files: FileList | null) {
     if (!files?.length) return;
-    // Fake upload: preview locally; real version uploads to storage and stores the URL.
-    setMedia((m) => [...m, ...Array.from(files, (f) => URL.createObjectURL(f))]);
-    toast.success(`${files.length} image${files.length > 1 ? "s" : ""} added`);
+    toast("Image uploads aren’t connected yet", { description: "Add ImageKit keys to enable uploads." });
   }
 
   function moveMedia(i: number, dir: -1 | 1) {
@@ -228,7 +257,7 @@ export function ProductEditor({ product }: { product?: AdminProduct }) {
               <div className="grid grid-cols-3 gap-3 lg:grid-cols-4">
                 {media.map((src, i) => (
                   <div key={src} className="group relative aspect-4/5 overflow-hidden rounded-lg bg-muted ring-1 ring-foreground/10">
-                    <Image src={src} alt="" fill sizes="200px" loading="eager" className="object-cover" unoptimized={src.startsWith("blob:")} />
+                    <Image src={src} alt="" fill sizes="200px" loading="eager" className="object-cover" />
                     {i === 0 && (
                       <span className="absolute top-2 left-2 rounded-full bg-background/90 px-2 py-0.5 text-[11px] font-medium">Cover</span>
                     )}
@@ -529,7 +558,8 @@ export function ProductEditor({ product }: { product?: AdminProduct }) {
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
                   <AlertDialogAction
                     variant="destructive"
-                    onClick={() => {
+                    onClick={async () => {
+                      await setProductStatus(product.id, "archived");
                       setStatus("archived");
                       setArchiveOpen(false);
                       toast.success("Product archived", { description: product.name });

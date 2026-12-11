@@ -4,7 +4,8 @@ import Image from "next/image";
 import { useRef, useState } from "react";
 import { ImageUpIcon, RefreshCwIcon, ScanSearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getProduct, type Product } from "@/lib/fake-data";
+import type { Product } from "@/lib/catalog";
+import { useCatalog } from "./store";
 import { ProductCard } from "./product-card";
 
 type Analysis = { attributes: string[]; matches: [slug: string, score: number][] };
@@ -42,6 +43,7 @@ const UPLOAD_ANALYSIS: Analysis = {
 };
 
 export function VisualSearch() {
+  const catalog = useCatalog();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [image, setImage] = useState<string>();
   const [analysis, setAnalysis] = useState<Analysis>();
@@ -102,7 +104,7 @@ export function VisualSearch() {
   }
 
   const matches = analysis?.matches.flatMap(([slug, score]) => {
-    const product = getProduct(slug);
+    const product = catalog.getProduct(slug);
     return product ? [{ product, score }] : [];
   }) as { product: Product; score: number }[] | undefined;
 

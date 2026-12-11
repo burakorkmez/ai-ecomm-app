@@ -9,19 +9,20 @@ import { DetailSkeleton } from "@/components/admin/skeletons";
 import { OrderStatusBadge } from "@/components/admin/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { activityOf, adminOrders, getAdminOrder } from "@/lib/fake-admin-data";
+import { activityOf } from "@/lib/catalog";
 import { cn, formatDate, formatPrice } from "@/lib/utils";
-
-export const generateStaticParams = () => adminOrders.map((o) => ({ id: o.id }));
+import { requireAdmin } from "@/lib/auth/server";
+import { getAdminOrder } from "@/server/orders";
 
 export async function generateMetadata({ params }: PageProps<"/admin/orders/[id]">): Promise<Metadata> {
-  return { title: getAdminOrder((await params).id)?.number ?? "Order" };
+  return { title: `ORD-${(await params).id}` };
 }
 
 const time = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
 // params are URL data: read them inside Suspense so the admin shell stays instant on navigation.
-export default function OrderPage({ params }: PageProps<"/admin/orders/[id]">) {
+export default async function OrderPage({ params }: PageProps<"/admin/orders/[id]">) {
+  await requireAdmin();
   return (
     <Suspense fallback={<DetailSkeleton />}>
       <OrderDetail params={params} />
@@ -30,7 +31,7 @@ export default function OrderPage({ params }: PageProps<"/admin/orders/[id]">) {
 }
 
 async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
-  const order = getAdminOrder((await params).id);
+  const order = await getAdminOrder((await params).id);
   if (!order) notFound();
   const a = order.shippingAddress;
 
@@ -53,7 +54,7 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
         back={{ href: "/admin/orders", label: "Orders" }}
         actions={
           <>
-            <ResendConfirmationButton email={order.customer.email} />
+            <ResendConfirmationButton order={order} />
             <RefundDialog order={order} />
           </>
         }
@@ -67,10 +68,10 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
             </CardHeader>
             <CardContent className="grid gap-4">
               {order.items.map((it) => (
-                <div key={it.slug} className="flex items-center gap-4">
+                <div key={it.name + it.options} className="flex items-center gap-4">
                   <Image src={it.image} alt="" width={56} height={56} className="size-14 rounded-lg object-cover" />
                   <div className="min-w-0 flex-1">
-                    <Link href={`/admin/products/${it.slug}`} className="font-medium hover:underline">
+                    <Link href={`/products/${it.slug}`} className="font-medium hover:underline">
                       {it.name}
                     </Link>
                     {it.options && <p className="text-xs text-muted-foreground">{it.options}</p>}

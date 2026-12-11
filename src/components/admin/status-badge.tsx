@@ -1,5 +1,4 @@
-import { orderStatusLabel, type OrderStatus } from "@/lib/fake-data";
-import type { ProductStatus } from "@/lib/fake-admin-data";
+import { orderStatusLabel, type OrderStatus, type ProductStatus } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 
 const TONE = {

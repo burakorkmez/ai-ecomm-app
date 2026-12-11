@@ -5,10 +5,10 @@ import Link from "next/link";
 import Form from "next/form";
 import { useId, useState } from "react";
 import { ArrowRightIcon, CameraIcon, SearchIcon, SparklesIcon } from "lucide-react";
-import { categories, categoryName, searchProducts } from "@/lib/fake-data";
+import { searchProducts } from "@/lib/catalog";
 import { buttonVariants } from "@/components/ui/button";
 import { cn, formatPrice } from "@/lib/utils";
-import { useStore } from "./store";
+import { useCatalog, useStore } from "./store";
 
 const POPULAR = ["Linen lamp", "Merino", "Stoneware", "Bouclé", "Travertine"];
 
@@ -22,12 +22,13 @@ const row =
 export function SearchBox({ inline, autoFocus, onDone, className }: { inline?: boolean; autoFocus?: boolean; onDone?: () => void; className?: string }) {
   const id = useId();
   const { setChatOpen } = useStore();
+  const { products, categories } = useCatalog();
   const [q, setQ] = useState("");
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(-1);
 
   const term = q.trim();
-  const productHits = term ? searchProducts(term).slice(0, 5) : [];
+  const productHits = term ? searchProducts(term, products).slice(0, 5) : [];
   const categoryHits = term ? categories.filter((c) => c.name.toLowerCase().includes(term.toLowerCase())) : [];
   const count = term ? productHits.length + categoryHits.length + 1 : POPULAR.length + 2;
   const open = inline || focused;
@@ -126,7 +127,7 @@ export function SearchBox({ inline, autoFocus, onDone, className }: { inline?: b
                       <Image src={p.image} alt="" width={40} height={50} className="h-12.5 w-10 rounded-md bg-muted object-cover" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{p.name}</span>
-                        <span className="block text-xs text-muted-foreground">{categoryName(p.category)}</span>
+                        <span className="block text-xs text-muted-foreground">{p.categoryName}</span>
                       </span>
                       <span className="text-sm">{formatPrice(p.priceCents)}</span>
                     </Link>

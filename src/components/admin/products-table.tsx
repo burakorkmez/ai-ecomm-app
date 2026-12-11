@@ -8,8 +8,7 @@ import { ProductStatusBadge } from "@/components/admin/status-badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { adminProducts } from "@/lib/fake-admin-data";
-import { categoryName } from "@/lib/fake-data";
+import type { AdminProduct } from "@/lib/catalog";
 import { cn, formatDate, formatPrice } from "@/lib/utils";
 
 const STATUSES = [
@@ -20,7 +19,7 @@ const STATUSES = [
 ];
 
 // ponytail: plain filtered Table; move to TanStack Table when we need sorting, pagination or server data.
-export function ProductsTable() {
+export function ProductsTable({ products: adminProducts }: { products: AdminProduct[] }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const needle = q.trim().toLowerCase();
@@ -71,7 +70,7 @@ export function ProductsTable() {
             {rows.map((p) => (
               <TableRow key={p.slug}>
                 <TableCell className="pl-4">
-                  <Link href={`/admin/products/${p.slug}`} className="group flex items-center gap-3">
+                  <Link href={`/admin/products/${p.id}`} className="group flex items-center gap-3">
                     <Image src={p.image} alt="" width={40} height={40} className="size-10 rounded-md object-cover" />
                     <span className="grid">
                       <span className="font-medium group-hover:underline">{p.name}</span>
@@ -82,7 +81,7 @@ export function ProductsTable() {
                 <TableCell>
                   <ProductStatusBadge status={p.status} />
                 </TableCell>
-                <TableCell>{categoryName(p.category)}</TableCell>
+                <TableCell>{p.categoryName}</TableCell>
                 <TableCell className="text-right tabular-nums">{p.variants.length}</TableCell>
                 <TableCell className={cn("text-right tabular-nums", p.totalStock <= 5 && "font-medium text-amber-700")}>
                   {p.totalStock}

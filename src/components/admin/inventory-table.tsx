@@ -10,10 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { inventoryRows } from "@/lib/fake-admin-data";
+import type { InventoryRow } from "@/lib/catalog";
+import { setVariantStock } from "@/server/admin";
 
 // ponytail: plain filtered Table; move to TanStack Table + server pagination once the catalog grows.
-export function InventoryTable() {
+export function InventoryTable({ rows: inventoryRows }: { rows: InventoryRow[] }) {
   const [q, setQ] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
   const [stock, setStock] = useState<Record<string, number>>(() => Object.fromEntries(inventoryRows.map((r) => [r.sku, r.stock])));
@@ -25,8 +26,16 @@ export function InventoryTable() {
   );
   const lowCount = inventoryRows.filter((r) => stock[r.sku] <= r.lowStockThreshold).length;
 
-  function commit(sku: string, original: number) {
-    if (stock[sku] !== original) toast.success(`${sku} stock set to ${stock[sku]}`);
+  function commit(r: InventoryRow) {
+    const next = stock[r.sku];
+    if (next === r.stock) return;
+    setVariantStock(r.id, next).then(
+      () => toast.success(`${r.sku} stock set to ${next}`),
+      () => {
+        setStock((s) => ({ ...s, [r.sku]: r.stock }));
+        toast.error(`Couldn’t update ${r.sku}`);
+      },
+    );
   }
 
   return (
@@ -76,7 +85,7 @@ export function InventoryTable() {
                     aria-label={`Stock for ${r.sku}`}
                     value={stock[r.sku]}
                     onChange={(e) => setStock((s) => ({ ...s, [r.sku]: Math.max(0, Number(e.target.value)) }))}
-                    onBlur={() => commit(r.sku, r.stock)}
+                    onBlur={() => commit(r)}
                     className="h-8 w-20 tabular-nums"
                   />
                 </TableCell>

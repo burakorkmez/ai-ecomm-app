@@ -6,18 +6,18 @@ import { useEffect, useRef, useState } from "react";
 import { useVisitorData } from "@fingerprint/react";
 import { ArrowUpIcon, PackageIcon, SparklesIcon, XIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { getProduct, orders, orderStatusLabel, user, type Order, type Product } from "@/lib/fake-data";
+import { orderStatusLabel, type Order, type Product } from "@/lib/catalog";
 import { cn, formatPrice } from "@/lib/utils";
 import { LogoMark } from "./logo";
 import { useStore } from "./store";
 
 type Msg = { id: number; role: "user" | "assistant"; text: string; products?: Product[]; order?: Order };
-type ChatEvent = { type: "text"; delta: string } | { type: "products"; slugs: string[] } | { type: "order"; number: string };
+type ChatEvent = { type: "text"; delta: string } | { type: "products"; slugs: string[] } | { type: "order"; order?: Order };
 
 const SUGGESTIONS = ["A cozy gift under $100", "Lighting for a reading nook", "Which knit is warmer?", "Where’s my order?"];
 
 export function StylistChat() {
-  const { chatOpen, setChatOpen, compare } = useStore();
+  const { chatOpen, setChatOpen, compare, catalog } = useStore();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
@@ -70,8 +70,8 @@ export function StylistChat() {
         for (const line of lines) {
           const e: ChatEvent = JSON.parse(line);
           if (e.type === "text") patch((m) => ({ text: m.text + e.delta }));
-          else if (e.type === "products") patch(() => ({ products: e.slugs.map(getProduct).filter((p): p is Product => !!p) }));
-          else if (e.type === "order") patch(() => ({ order: orders.find((o) => o.number === e.number) }));
+          else if (e.type === "products") patch(() => ({ products: e.slugs.map(catalog.getProduct).filter((p): p is Product => !!p) }));
+          else if (e.type === "order") patch(() => ({ order: e.order }));
         }
       }
     } catch (err) {
@@ -125,7 +125,7 @@ export function StylistChat() {
 
         <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto px-5 py-5" aria-live="polite">
           <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-secondary px-4 py-3 text-sm">
-            Hi {user.firstName}! I can find pieces, compare options, check sizing or track an order. What are you shopping for?
+            Hi there! I can find pieces, compare options, check sizing or track an order. What are you shopping for?
           </div>
           {msgs.length === 0 && credits !== 0 && (
             <div className="flex flex-wrap gap-2">

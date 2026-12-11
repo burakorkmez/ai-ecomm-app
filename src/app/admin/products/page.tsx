@@ -4,10 +4,14 @@ import { PlusIcon } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { ProductsTable } from "@/components/admin/products-table";
 import { buttonVariants } from "@/components/ui/button";
+import { requireAdmin } from "@/lib/auth/server";
+import { getAllProducts } from "@/server/catalog";
 
 export const metadata: Metadata = { title: "Products" };
 
-export default function ProductsPage() {
+export default async function ProductsPage() {
+  await requireAdmin();
+  const { products } = await getAllProducts();
   return (
     <>
       <PageHeader
@@ -20,7 +24,7 @@ export default function ProductsPage() {
         }
       />
       <div className="p-8">
-        <ProductsTable />
+        <ProductsTable products={products} />
       </div>
     </>
   );

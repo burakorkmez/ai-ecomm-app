@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { CartView } from "@/components/shop/cart";
 import { ProductCard } from "@/components/shop/product-card";
 import { SectionHeading } from "@/components/shop/section-heading";
-import { products } from "@/lib/fake-data";
+import { getCatalog } from "@/server/catalog";
 
 export const metadata: Metadata = { title: "Your bag" };
 
-export default function CartPage() {
+export default async function CartPage() {
+  const { products } = await getCatalog();
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16">
       <h1 className="mb-8 font-heading text-4xl tracking-tight sm:text-5xl">Your bag</h1>

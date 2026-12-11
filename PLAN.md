@@ -73,7 +73,7 @@ Indexes: GIN on `searchTsv`, HNSW on `embedding` (cosine), B-tree on foreign key
 | Service | Owns |
 |---|---|
 | **Neon Postgres** | All app data, FTS, and pgvector. Branch per preview deploy. |
-| **Neon Auth** (`@neondatabase/auth`) | Users, sessions, email+password, Google OAuth, `role`, and verification/reset emails (managed). |
+| **Neon Auth** (`@neon/auth`) | Users, sessions, email+password, Google OAuth, `role`, and verification/reset emails (managed). |
 | **ImageKit** (`@imagekit/next`) | Product image/video storage, transforms, and delivery. Signed direct browser upload (images ≤10MB, video ≤100MB); `<Image>`/`<Video>` components. |
 | **Stripe** | Hosted Checkout, Stripe Tax, shipping rates, promotion codes, refunds, payment receipts. |
 | **OpenAI** (`openai`, Responses API) | Chat with tool calling (streamed), vision for visual search, structured outputs (descriptions, comparisons), embeddings. |
@@ -117,7 +117,7 @@ Indexes: GIN on `searchTsv`, HNSW on `embedding` (cosine), B-tree on foreign key
 
 **Phase 0: Scaffold**
 - `npx create-next-app@latest` (TS, Tailwind, ESLint, App Router, `src/`), then `npx shadcn@latest init`.
-- Install `drizzle-orm`, `drizzle-kit`, `@neondatabase/serverless`, `@neondatabase/auth`, `@imagekit/next`, `stripe`, `openai`, `resend`, `@react-email/components`, `zod`, `react-hook-form`, `next-themes`.
+- Install `drizzle-orm`, `drizzle-kit`, `@neondatabase/serverless`, `@neon/auth`, `@imagekit/next`, `stripe`, `openai`, `resend`, `@react-email/components`, `zod`, `react-hook-form`, `next-themes`.
 - Add `src/lib/env.ts` (zod) and `.env.example`.
 - Enable `cacheComponents` in `next.config.ts`. Add the theme provider and base layout (header, footer, mobile nav).
 

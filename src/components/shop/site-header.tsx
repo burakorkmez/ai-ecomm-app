@@ -1,12 +1,14 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { HeartIcon, MenuIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { categories } from "@/lib/fake-data";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Logo, STORE_NAME } from "./logo";
 import { SearchBox } from "./search-box";
-import { AccountMenu, CartButton, MobileSearch } from "./header-actions";
+import { getUser } from "@/lib/auth/server";
+import { getCatalog } from "@/server/catalog";
+import { AccountMenu, AccountMenuFallback, CartButton, MobileSearch } from "./header-actions";
 
 const NAV = [
   { href: "/products", label: "Shop all" },
@@ -18,7 +20,8 @@ const NAV = [
 // Links styled as buttons (Base UI <Button> would add button semantics to an <a>).
 const iconLink = buttonVariants({ variant: "ghost", size: "icon" });
 
-export function SiteHeader() {
+export async function SiteHeader() {
+  const { categories } = await getCatalog();
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex h-18 max-w-7xl items-center gap-6 px-4 sm:px-6">
@@ -70,10 +73,16 @@ export function SiteHeader() {
           <Link href="/wishlist" aria-label="Wishlist" className={cn(iconLink, "hidden sm:inline-flex")}>
             <HeartIcon />
           </Link>
-          <AccountMenu />
+          <Suspense fallback={<AccountMenuFallback />}>
+            <Account />
+          </Suspense>
           <CartButton />
         </div>
       </div>
     </header>
   );
+}
+
+async function Account() {
+  return <AccountMenu user={await getUser()} />;
 }

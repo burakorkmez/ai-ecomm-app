@@ -5,7 +5,9 @@ import Link from "next/link";
 import { LockIcon, MinusIcon, PlusIcon, RotateCcwIcon, ShoppingBagIcon, TruckIcon, XIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { FREE_SHIPPING_CENTS, STANDARD_SHIPPING_CENTS } from "@/lib/fake-data";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
+import { FREE_SHIPPING_CENTS, STANDARD_SHIPPING_CENTS } from "@/lib/catalog";
 import { cn, formatPrice } from "@/lib/utils";
 import { useCartDetails, useStore } from "./store";
 
@@ -51,7 +53,7 @@ export function CartLineItem({ line, onNavigate, large }: { line: Line; onNaviga
               {product.name}
             </Link>
             {options && <p className="mt-0.5 text-xs text-muted-foreground">{options}</p>}
-            {large && <p className="mt-1 text-sm text-muted-foreground">{formatPrice(product.priceCents)} each</p>}
+            {large && <p className="mt-1 text-sm text-muted-foreground">{formatPrice(line.unitPriceCents)} each</p>}
           </div>
           <Button variant="ghost" size="icon-sm" aria-label={`Remove ${product.name}`} onClick={() => removeLine(line.key)} className="-mt-1 -mr-1 text-muted-foreground">
             <XIcon />
@@ -80,6 +82,15 @@ export function CartLineItem({ line, onNavigate, large }: { line: Line; onNaviga
         </div>
       </div>
     </li>
+  );
+}
+
+// ponytail: Stripe isn't connected yet (no keys). Phase 5 turns this into the reserve-stock + Checkout Session action.
+function CheckoutButton({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <Button size="lg" className={className} onClick={() => toast("Checkout is almost here", { description: "Payments aren’t connected yet. Your bag is saved." })}>
+      {children}
+    </Button>
   );
 }
 
@@ -130,9 +141,7 @@ export function CartSheet() {
                 <span className="text-lg font-semibold tabular-nums">{formatPrice(subtotalCents)}</span>
               </div>
               <p className="text-xs text-muted-foreground">Shipping and taxes calculated at checkout.</p>
-              <Link href="/checkout/success" onClick={close} className={cn(buttonVariants({ size: "lg" }), "h-12 rounded-full")}>
-                Checkout
-              </Link>
+              <CheckoutButton className="h-12 rounded-full">Checkout</CheckoutButton>
               <Link href="/cart" onClick={close} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 rounded-full")}>
                 View bag
               </Link>
@@ -147,6 +156,8 @@ export function CartSheet() {
 /** Full-page bag at /cart. */
 export function CartView() {
   const { lines, subtotalCents, count } = useCartDetails();
+  const { ready } = useStore();
+  if (!ready) return <Skeleton className="h-80 rounded-2xl" />;
   if (lines.length === 0) return <EmptyBag />;
 
   const shippingCents = subtotalCents >= FREE_SHIPPING_CENTS ? 0 : STANDARD_SHIPPING_CENTS;
@@ -186,9 +197,9 @@ export function CartView() {
             <dd className="tabular-nums">{formatPrice(subtotalCents + shippingCents)}</dd>
           </div>
         </dl>
-        <Link href="/checkout/success" className={cn(buttonVariants({ size: "lg" }), "h-12 w-full rounded-full")}>
+        <CheckoutButton className="h-12 w-full rounded-full">
           <LockIcon /> Secure checkout
-        </Link>
+        </CheckoutButton>
         <p className="text-center text-xs text-muted-foreground">Have a promo code? Add it at checkout. Payments by Stripe.</p>
         <ul className="space-y-2.5 border-t pt-5 text-sm text-muted-foreground">
           <li className="flex items-center gap-2.5">

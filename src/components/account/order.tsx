@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRightIcon } from "lucide-react";
 import { ReviewDialog } from "@/components/account/account-forms";
-import { orderStatusLabel, type Order, type OrderStatus } from "@/lib/fake-data";
+import { orderStatusLabel, type Order, type OrderStatus } from "@/lib/catalog";
 import { cn, formatDate, formatPrice } from "@/lib/utils";
 
 const DOT: Record<OrderStatus, string> = {
@@ -63,7 +63,7 @@ export function OrderItems({ order, reviewable = false }: { order: Order; review
   return (
     <ul className="divide-y">
       {order.items.map((item) => (
-        <li key={item.slug} className="flex gap-4 py-4 first:pt-0 last:pb-0">
+        <li key={item.name + item.options} className="flex gap-4 py-4 first:pt-0 last:pb-0">
           <Link href={`/products/${item.slug}`} className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted">
             <Image src={item.image} alt={item.name} fill sizes="80px" loading="eager" className="object-cover" />
           </Link>

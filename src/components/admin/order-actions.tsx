@@ -19,28 +19,27 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { AdminOrder } from "@/lib/fake-admin-data";
-import { orderStatusLabel, type OrderStatus } from "@/lib/fake-data";
+import { orderStatusLabel, type AdminOrder, type OrderStatus } from "@/lib/catalog";
+import { resendConfirmation, updateOrder } from "@/server/admin";
 import { formatPrice } from "@/lib/utils";
 
 const STATUS_ITEMS = Object.entries(orderStatusLabel).map(([value, label]) => ({ value, label }));
 const CARRIERS = ["UPS", "USPS", "FedEx", "DHL"].map((c) => ({ value: c, label: c }));
 
-export function ResendConfirmationButton({ email }: { email: string }) {
-  const [busy, setBusy] = useState(false);
+export function ResendConfirmationButton({ order }: { order: AdminOrder }) {
+  const [sending, setSending] = useState(false);
+
+  async function send() {
+    setSending(true);
+    const error = await resendConfirmation(Number(order.id)).catch(() => "Something went wrong.");
+    setSending(false);
+    if (error) toast.error("Confirmation not sent", { description: error });
+    else toast.success("Confirmation sent", { description: order.customer.email });
+  }
+
   return (
-    <Button
-      variant="outline"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        setTimeout(() => {
-          setBusy(false);
-          toast.success("Confirmation re-sent", { description: email });
-        }, 900);
-      }}
-    >
-      {busy ? <Loader2Icon className="animate-spin" /> : <MailIcon />}
+    <Button variant="outline" onClick={send} disabled={sending || order.status === "pending"}>
+      {sending ? <Loader2Icon className="animate-spin" /> : <MailIcon />}
       Resend confirmation
     </Button>
   );
@@ -54,11 +53,9 @@ export function RefundDialog({ order }: { order: AdminOrder }) {
   const cents = Math.round(Number(amount) * 100);
   const valid = cents > 0 && cents <= maxCents;
 
+  // ponytail: refunds go through Stripe (PLAN.md "Refunds"); nothing is recorded until the keys are added.
   function confirm() {
-    setOpen(false);
-    toast.success(`Refund of ${formatPrice(cents)} issued`, {
-      description: restock.length ? `${restock.length} line${restock.length > 1 ? "s" : ""} restocked` : "No items restocked",
-    });
+    toast.error("Refunds need Stripe", { description: "Add Stripe keys to issue refunds. Nothing was refunded." });
   }
 
   return (
@@ -141,15 +138,14 @@ export function FulfillmentCard({ order }: { order: AdminOrder }) {
   const [notify, setNotify] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  function save(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    setTimeout(() => {
-      setSaving(false);
-      toast.success("Order updated", {
-        description: `${orderStatusLabel[status]}${notify ? ` · ${order.customer.email} notified` : ""}`,
-      });
-    }, 700);
+    const res = await updateOrder(Number(order.id), { status, carrier, trackingNumber: tracking, notify }).catch(() => null);
+    setSaving(false);
+    if (!res) toast.error("Couldn’t update the order");
+    else if (res.emailError) toast.warning("Order updated, but the email wasn’t sent", { description: res.emailError });
+    else toast.success("Order updated", { description: orderStatusLabel[status] + (res.emailed ? " · customer emailed" : "") });
   }
 
   return (
@@ -196,8 +192,8 @@ export function FulfillmentCard({ order }: { order: AdminOrder }) {
             </div>
           </div>
           <Label className="font-normal text-muted-foreground">
-            <Checkbox checked={notify} onCheckedChange={(c) => setNotify(c)} />
-            Email the customer about this update
+            <Checkbox checked={notify} onCheckedChange={(c) => setNotify(c === true)} />
+            Email the customer when it ships or is delivered
           </Label>
           <Button type="submit" disabled={saving}>
             {saving && <Loader2Icon className="animate-spin" />}

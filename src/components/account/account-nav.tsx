@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HeartIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, UserIcon, type LucideIcon } from "lucide-react";
-import { user } from "@/lib/fake-data";
+import { signOut } from "@/lib/auth/client";
+import type { SessionUser } from "@/lib/auth/server";
 
 type Item = { href: string; label: string; icon?: LucideIcon };
 type NavProps = { items: Item[]; label: string; className?: string; linkClassName?: string; children?: React.ReactNode };
@@ -47,36 +48,37 @@ const ACCOUNT_NAV: Item[] = [
   { href: "/account", label: "Overview", icon: UserIcon },
   { href: "/account/orders", label: "Orders", icon: PackageIcon },
   { href: "/wishlist", label: "Wishlist", icon: HeartIcon },
-  ...(user.role === "admin" ? [{ href: "/admin", label: "Admin", icon: LayoutDashboardIcon }] : []),
 ];
+const ADMIN_ITEM: Item = { href: "/admin", label: "Admin", icon: LayoutDashboardIcon };
 
 const link =
   "flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:font-medium aria-[current=page]:text-foreground";
 
-export function AccountNav() {
+/** `user` is undefined only in the Suspense fallback while the session loads. */
+export function AccountNav({ user }: { user?: SessionUser }) {
   return (
     <aside className="min-w-0 space-y-6 md:sticky md:top-28 md:self-start">
       <div className="flex items-center gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary font-heading text-lg">
-          {user.firstName[0]}
+          {user && (user.name || user.email)[0].toUpperCase()}
         </span>
         <span className="min-w-0">
-          <span className="block truncate font-medium">{user.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+          <span className="block truncate font-medium">{user?.name ?? "\u00a0"}</span>
+          <span className="block truncate text-xs text-muted-foreground">{user?.email ?? "\u00a0"}</span>
         </span>
       </div>
       {/* Horizontal scroller on mobile, vertical list from md up */}
       <NavLinks
-        items={ACCOUNT_NAV}
+        items={user?.role === "admin" ? [...ACCOUNT_NAV, ADMIN_ITEM] : ACCOUNT_NAV}
         label="Account"
         className="-mx-4 flex gap-1 overflow-x-auto px-4 text-sm md:mx-0 md:flex-col md:px-0"
         linkClassName={link}
       >
         <span className="my-3 hidden border-t md:block" />
-        <Link href="/auth/sign-in" className={link}>
+        <button type="button" onClick={signOut} disabled={!user} className={link}>
           <LogOutIcon className="size-4" />
           Sign out
-        </Link>
+        </button>
       </NavLinks>
     </aside>
   );

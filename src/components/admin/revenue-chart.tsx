@@ -5,15 +5,14 @@ import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { revenueSeries } from "@/lib/fake-admin-data";
 import { formatDate, formatPrice } from "@/lib/utils";
 
 const config = { revenue: { label: "Revenue", color: "var(--chart-1)" } } satisfies ChartConfig;
 const short = (d: string) => formatDate(d).replace(/, \d{4}$/, "");
 
-export function RevenueChart() {
+export function RevenueChart({ series }: { series: { date: string; revenueCents: number }[] }) {
   const [range, setRange] = useState("30");
-  const data = revenueSeries.slice(-Number(range)).map((d) => ({ date: d.date, revenue: d.revenueCents / 100 }));
+  const data = series.slice(-Number(range)).map((d) => ({ date: d.date, revenue: d.revenueCents / 100 }));
   const total = data.reduce((s, d) => s + d.revenue, 0);
 
   return (

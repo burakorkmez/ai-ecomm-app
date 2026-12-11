@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { SlidersHorizontalIcon, StarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { PRICE_RANGES } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 
 export type Filters = {
@@ -24,13 +25,6 @@ export type Facets = {
   colors: { name: string; hex: string }[];
   sizes: string[];
 };
-
-export const PRICE_RANGES = [
-  ["0-100", "Under $100"],
-  ["100-300", "$100 – $300"],
-  ["300-1000", "$300 – $1,000"],
-  ["1000-", "$1,000 and up"],
-] as const;
 
 export const SORTS = [
   ["featured", "Featured"],

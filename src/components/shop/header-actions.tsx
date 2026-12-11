@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { useState } from "react";
 import { HeartIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, SearchIcon, ShoppingBagIcon, UserIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLinkItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { user } from "@/lib/fake-data";
+import { signOut } from "@/lib/auth/client";
+import type { SessionUser } from "@/lib/auth/server";
 import { SearchBox } from "./search-box";
 import { useCartDetails, useStore } from "./store";
 
@@ -31,7 +33,23 @@ export function MobileSearch() {
   );
 }
 
-export function AccountMenu() {
+/** Placeholder while the session streams in (the header itself is static). */
+export function AccountMenuFallback() {
+  return (
+    <Button variant="ghost" size="icon" aria-label="Account" disabled>
+      <UserIcon />
+    </Button>
+  );
+}
+
+export function AccountMenu({ user }: { user: SessionUser | null }) {
+  if (!user) {
+    return (
+      <Link href="/auth/sign-in" aria-label="Sign in" className={buttonVariants({ variant: "ghost", size: "icon" })}>
+        <UserIcon />
+      </Link>
+    );
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Account menu" />}>
@@ -39,7 +57,7 @@ export function AccountMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="w-60 p-1.5">
         <div className="flex items-center gap-3 px-1.5 py-2">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary font-heading">{user.firstName[0]}</span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary font-heading">{(user.name || user.email)[0].toUpperCase()}</span>
           <span className="min-w-0">
             <span className="block truncate text-sm font-medium">{user.name}</span>
             <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
@@ -61,9 +79,9 @@ export function AccountMenu() {
           </DropdownMenuLinkItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuLinkItem render={<Link href="/auth/sign-in" />}>
+        <DropdownMenuItem onClick={signOut}>
           <LogOutIcon /> Sign out
-        </DropdownMenuLinkItem>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

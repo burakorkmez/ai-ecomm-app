@@ -7,8 +7,7 @@ import { OrderStatusBadge } from "@/components/admin/status-badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { adminOrders } from "@/lib/fake-admin-data";
-import type { OrderStatus } from "@/lib/fake-data";
+import type { AdminOrder, OrderStatus } from "@/lib/catalog";
 import { formatDate, formatPrice } from "@/lib/utils";
 
 const TABS: { value: string; label: string; statuses?: OrderStatus[] }[] = [
@@ -22,7 +21,7 @@ const TABS: { value: string; label: string; statuses?: OrderStatus[] }[] = [
 const inTab = (tab: string, s: OrderStatus) => TABS.find((t) => t.value === tab)?.statuses?.includes(s) ?? true;
 
 // ponytail: plain filtered Table; move to TanStack Table + server pagination once orders come from the DB.
-export function OrdersTable() {
+export function OrdersTable({ orders: adminOrders }: { orders: AdminOrder[] }) {
   const [tab, setTab] = useState("all");
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();

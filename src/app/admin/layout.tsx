@@ -5,7 +5,7 @@ import { ArrowUpRightIcon } from "lucide-react";
 import { AdminNav, NavItems } from "@/components/admin/admin-nav";
 import { LogoMark, STORE_NAME } from "@/components/shop/logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { user } from "@/lib/fake-data";
+import { requireAdmin, type SessionUser } from "@/lib/auth/server";
 
 export const metadata: Metadata = {
   title: { default: `${STORE_NAME} Admin`, template: `%s · ${STORE_NAME} Admin` },
@@ -35,21 +35,34 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
             View store
             <ArrowUpRightIcon className="size-4" />
           </Link>
-          <div className="flex items-center gap-2.5 border-t px-3 pt-4">
-            <Avatar size="sm">
-              <AvatarFallback className="bg-primary text-[11px] text-primary-foreground">
-                {user.name.split(" ").map((w) => w[0]).join("")}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-medium">{user.name}</p>
-              <p className="truncate text-xs text-muted-foreground capitalize">{user.role}</p>
-            </div>
-          </div>
+          <Suspense fallback={<AdminUser />}>
+            <SignedInAdmin />
+          </Suspense>
         </div>
       </aside>
 
+      {/* Every admin page calls requireAdmin() itself: a layout renders in parallel with its page, so it can't gate page content. */}
       <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+async function SignedInAdmin() {
+  return <AdminUser user={await requireAdmin()} />;
+}
+
+function AdminUser({ user }: { user?: SessionUser }) {
+  return (
+    <div className="flex items-center gap-2.5 border-t px-3 pt-4">
+      <Avatar size="sm">
+        <AvatarFallback className="bg-primary text-[11px] text-primary-foreground">
+          {user?.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+        </AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 leading-tight">
+        <p className="truncate text-sm font-medium">{user?.name ?? "\u00a0"}</p>
+        <p className="truncate text-xs text-muted-foreground capitalize">{user?.role ?? "\u00a0"}</p>
+      </div>
     </div>
   );
 }

@@ -5,16 +5,12 @@ import { notFound } from "next/navigation";
 import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, LifeBuoyIcon } from "lucide-react";
 import { AddressLines, OrderItems, OrderStatusBadge, OrderTotals } from "@/components/account/order";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getOrder, orders, orderStatusLabel, user, type Order, type OrderStatus } from "@/lib/fake-data";
+import { orderStatusLabel, type Order, type OrderStatus } from "@/lib/catalog";
+import { getMyOrder } from "@/server/orders";
 import { cn, formatDate } from "@/lib/utils";
 
-export function generateStaticParams() {
-  return orders.map((o) => ({ id: o.id }));
-}
-
 export async function generateMetadata({ params }: PageProps<"/account/orders/[id]">): Promise<Metadata> {
-  const order = getOrder((await params).id);
-  return { title: order ? `Order ${order.number}` : "Order not found" };
+  return { title: `Order ORD-${(await params).id}` };
 }
 
 const STEPS: OrderStatus[] = ["paid", "processing", "shipped", "delivered"];
@@ -116,7 +112,7 @@ function OrderSkeleton() {
 }
 
 async function OrderDetails({ params }: { params: PageProps<"/account/orders/[id]">["params"] }) {
-  const order = getOrder((await params).id);
+  const order = await getMyOrder((await params).id);
   if (!order) notFound();
 
   return (
@@ -154,8 +150,8 @@ async function OrderDetails({ params }: { params: PageProps<"/account/orders/[id
           </section>
           <section className={card}>
             <h2 className={cardTitle}>Shipping to</h2>
-            <p className="mt-4 text-sm font-medium">{user.name}</p>
-            <AddressLines address={user.address} />
+            <p className="mt-4 text-sm font-medium">{order.shippingAddress.name}</p>
+            <AddressLines address={order.shippingAddress} />
           </section>
           <section className="rounded-2xl bg-secondary p-5 sm:p-6">
             <div className="flex items-center gap-2">

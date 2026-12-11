@@ -17,7 +17,7 @@ import { HeroScroll } from "@/components/shop/hero-scroll";
 import { LogoMark } from "@/components/shop/logo";
 import { ProductCard } from "@/components/shop/product-card";
 import { Eyebrow, SectionHeading } from "@/components/shop/section-heading";
-import { categories, featuredProducts, reviews } from "@/lib/fake-data";
+import { getCatalog } from "@/server/catalog";
 import { cn, formatPrice } from "@/lib/utils";
 
 const PERKS = [
@@ -33,10 +33,18 @@ const AI_FEATURES = [
   { icon: ScaleIcon, title: "Compare side by side", text: "Pick up to four pieces and get a clear verdict on which suits you." },
 ];
 
-const heroProduct = featuredProducts[1]; // the pleated lamp is in the hero photo
-const giftPicks = featuredProducts.filter((p) => p.priceCents < 10000);
+// Editorial testimonials (curated copy, not pulled from the reviews table).
+const TESTIMONIALS = [
+  { name: "Amelia R.", place: "Brooklyn, NY", product: "Dune Stoneware Vase", quote: "Even better in person. The glaze has a soft speckle that catches the morning light." },
+  { name: "Marcus T.", place: "Austin, TX", product: "Pleated Linen Table Lamp", quote: "I asked the assistant for a reading lamp under $200 and it found this in seconds. Beautifully packed, too." },
+  { name: "Priya S.", place: "Portland, OR", product: "Merino Crew Sweater", quote: "The softest sweater I own. I bought the oat and went back for a second one a week later." },
+];
 
-export default function Home() {
+export default async function Home() {
+  const { products, categories } = await getCatalog();
+  const featuredProducts = products.slice(0, 4);
+  const heroProduct = products.find((p) => p.slug === "pleated-linen-table-lamp") ?? products[0]; // the pleated lamp is in the hero photo
+  const giftPicks = products.filter((p) => p.priceCents < 10000).slice(0, 4);
   return (
     <div className="space-y-24 md:space-y-32">
       {/* Hero + perks: the perks card overlaps the bottom edge of the full-bleed photo */}
@@ -73,24 +81,26 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="absolute inset-x-0 bottom-24 hidden lg:block">
-            <div className="mx-auto flex max-w-7xl justify-end px-6">
-              <Link
-                href={`/products/${heroProduct.slug}`}
-                className="flex items-center gap-3 rounded-2xl bg-card/90 p-2 pr-4 shadow-lg shadow-primary/10 backdrop-blur transition-transform hover:-translate-y-0.5"
-              >
-                <span className="relative size-14 overflow-hidden rounded-xl bg-muted">
-                  <Image src={heroProduct.image} alt="" fill sizes="56px" className="object-cover" />
-                </span>
-                <span className="text-sm">
-                  <span className="block text-[0.65rem] tracking-[0.2em] text-muted-foreground uppercase">In this room</span>
-                  <span className="block font-medium">{heroProduct.name}</span>
-                  <span className="text-muted-foreground">{formatPrice(heroProduct.priceCents)}</span>
-                </span>
-                <ArrowRightIcon className="ml-2 size-4" />
-              </Link>
+          {heroProduct && (
+            <div className="absolute inset-x-0 bottom-24 hidden lg:block">
+              <div className="mx-auto flex max-w-7xl justify-end px-6">
+                <Link
+                  href={`/products/${heroProduct.slug}`}
+                  className="flex items-center gap-3 rounded-2xl bg-card/90 p-2 pr-4 shadow-lg shadow-primary/10 backdrop-blur transition-transform hover:-translate-y-0.5"
+                >
+                  <span className="relative size-14 overflow-hidden rounded-xl bg-muted">
+                    <Image src={heroProduct.image} alt="" fill sizes="56px" className="object-cover" />
+                  </span>
+                  <span className="text-sm">
+                    <span className="block text-[0.65rem] tracking-[0.2em] text-muted-foreground uppercase">In this room</span>
+                    <span className="block font-medium">{heroProduct.name}</span>
+                    <span className="text-muted-foreground">{formatPrice(heroProduct.priceCents)}</span>
+                  </span>
+                  <ArrowRightIcon className="ml-2 size-4" />
+                </Link>
+              </div>
             </div>
-          </div>
+          )}
         </HeroScroll>
 
         {/* Perks: gap-px over bg-border draws the dividers at every breakpoint */}
@@ -256,7 +266,7 @@ export default function Home() {
       <section className="mx-auto max-w-7xl px-4 sm:px-6">
         <SectionHeading eyebrow="4.9 average · 2,300+ verified reviews" title="Loved in real homes" />
         <div className="mt-10 grid gap-4 md:grid-cols-3">
-          {reviews.map((r) => (
+          {TESTIMONIALS.map((r) => (
             <figure key={r.name} className="flex flex-col gap-6 rounded-2xl border bg-card p-7">
               <div className="flex gap-0.5" role="img" aria-label="5 out of 5 stars">
                 {Array.from({ length: 5 }, (_, i) => (

@@ -5,15 +5,15 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ListingSkeleton, ProductListing } from "@/components/shop/product-listing";
-import { categories } from "@/lib/fake-data";
+import { getCatalog } from "@/server/catalog";
 
-export function generateStaticParams() {
-  return categories.map((c) => ({ slug: c.slug }));
+export async function generateStaticParams() {
+  return (await getCatalog()).categories.map((c) => ({ slug: c.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/categories/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const category = categories.find((c) => c.slug === slug);
+  const category = (await getCatalog()).categories.find((c) => c.slug === slug);
   return { title: category?.name, description: category?.blurb };
 }
 
@@ -27,6 +27,7 @@ export default function CategoryPage({ params, searchParams }: PageProps<"/categ
 
 async function CategoryContent({ params, searchParams }: Pick<PageProps<"/categories/[slug]">, "params" | "searchParams">) {
   const { slug } = await params;
+  const { categories } = await getCatalog();
   const category = categories.find((c) => c.slug === slug);
   if (!category) notFound();
 

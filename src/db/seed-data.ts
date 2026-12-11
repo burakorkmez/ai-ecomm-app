@@ -1,12 +1,11 @@
-// Hard-coded storefront data until the DB phases land. Money is in cents, like the real schema.
-// Shapes loosely mirror PLAN.md's tables so swapping in Drizzle queries later is mostly mechanical.
+// Seed data for scripts/seed.ts (the storefront's original fake catalog, now loaded into Postgres).
+// Plain data, no imports: plain Node runs this file.
 
-export type Color = { name: string; hex: string; image?: string };
-
-export type Product = {
+type Color = { name: string; hex: string; image?: string };
+type SeedProduct = {
   slug: string;
   name: string;
-  category: string; // category slug
+  category: string;
   priceCents: number;
   compareAtCents?: number;
   rating: number;
@@ -17,29 +16,46 @@ export type Product = {
   colors?: Color[];
   sizes?: string[];
   soldOutSizes?: string[];
-  stock: number; // ≤ LOW_STOCK shows "Only N left"
+  stock: number;
   isNew?: boolean;
   description: string;
   highlights: string[];
-  specs: [label: string, value: string][];
+  specs: [string, string][];
+};
+type Status = "pending" | "paid" | "processing" | "shipped" | "delivered" | "cancelled" | "refunded" | "partially_refunded";
+type SeedOrder = {
+  id: string;
+  number: string;
+  date: string;
+  status: Status;
+  items: { slug: string; name: string; image: string; options?: string; unitPriceCents: number; qty: number }[];
+  subtotalCents: number;
+  shippingCents: number;
+  taxCents: number;
+  discountCents: number;
+  totalCents: number;
+  refundedCents: number;
+  carrier?: string;
+  trackingNumber?: string;
+  events: { status: Status; at: string; note?: string }[];
 };
 
-export const LOW_STOCK = 5;
+// Product videos live in ImageKit (uploaded there; played via adaptive streaming).
+const VIDEOS = `${process.env.NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT}/maison/products`;
 
 export const categories = [
-  { slug: "living", name: "Living", count: 42, image: "/images/cat-living.jpg", blurb: "Sculptural, soft-edged furniture for rooms you actually live in." },
-  { slug: "lighting", name: "Lighting", count: 18, image: "/images/cat-lighting.jpg", blurb: "Warm, low light in linen, stone and paper." },
-  { slug: "ceramics", name: "Ceramics", count: 36, image: "/images/cat-ceramics.jpg", blurb: "Hand-thrown stoneware for the table and the shelf." },
-  { slug: "textiles", name: "Textiles", count: 27, image: "/images/cat-textiles.jpg", blurb: "Wool, linen and cotton woven to soften every room." },
-  { slug: "knitwear", name: "Knitwear", count: 31, image: "/images/cat-knitwear.jpg", blurb: "Merino, cashmere and wool knits made to be worn for years." },
-  { slug: "accessories", name: "Accessories", count: 22, image: "/images/cat-accessories.jpg", blurb: "Quiet, well-made pieces for every day." },
+  { slug: "living", name: "Living", image: "/images/cat-living.jpg", blurb: "Sculptural, soft-edged furniture for rooms you actually live in." },
+  { slug: "lighting", name: "Lighting", image: "/images/cat-lighting.jpg", blurb: "Warm, low light in linen, stone and paper." },
+  { slug: "ceramics", name: "Ceramics", image: "/images/cat-ceramics.jpg", blurb: "Hand-thrown stoneware for the table and the shelf." },
+  { slug: "textiles", name: "Textiles", image: "/images/cat-textiles.jpg", blurb: "Wool, linen and cotton woven to soften every room." },
+  { slug: "knitwear", name: "Knitwear", image: "/images/cat-knitwear.jpg", blurb: "Merino, cashmere and wool knits made to be worn for years." },
+  { slug: "accessories", name: "Accessories", image: "/images/cat-accessories.jpg", blurb: "Quiet, well-made pieces for every day." },
 ];
 
-export const categoryName = (slug: string) => categories.find((c) => c.slug === slug)?.name ?? slug;
 
 const SHIPPING_SPEC: [string, string] = ["Shipping", "Free over $75 · Standard 3–5 business days"];
 
-export const products: Product[] = [
+export const products: SeedProduct[] = [
   {
     slug: "arc-walnut-side-table",
     name: "Arc Walnut Side Table",
@@ -50,6 +66,7 @@ export const products: Product[] = [
     reviewCount: 64,
     image: "/images/p-arc-side-table.jpg",
     gallery: ["/images/p-arc-side-table.jpg", "/images/l-arc-walnut-side-table.jpg"],
+    video: `${VIDEOS}/arc-walnut-side-table.mp4`,
     stock: 14,
     description:
       "Turned from a single block of American walnut, the Arc side table has a soft, hourglass pedestal that looks just as good from every side. Sized to sit beside a sofa or a reading chair, with room for a lamp, a book and a cup of something warm.",
@@ -72,7 +89,7 @@ export const products: Product[] = [
     reviewCount: 112,
     image: "/images/p-pleated-lamp.jpg",
     gallery: ["/images/p-pleated-lamp.jpg", "/images/l-pleated-linen-table-lamp.jpg"],
-    video: "/videos/hero-day-night.mp4",
+    video: `${VIDEOS}/pleated-linen-table-lamp.mp4`,
     stock: 4,
     description:
       "A hand-pleated ivory linen shade on a ribbed stoneware base. Switched on, the linen glows a soft amber and throws a warm pool of light, made for evenings rather than offices.",
@@ -95,6 +112,7 @@ export const products: Product[] = [
     reviewCount: 88,
     image: "/images/p-dune-vase.jpg",
     gallery: ["/images/p-dune-vase.jpg", "/images/l-dune-stoneware-vase.jpg"],
+    video: `${VIDEOS}/dune-stoneware-vase.mp4`,
     stock: 32,
     description:
       "A tall, slender vase in a dry sand glaze with a soft speckle. It looks complete on its own and even better with a single dried stem.",
@@ -117,6 +135,7 @@ export const products: Product[] = [
     reviewCount: 203,
     image: "/images/p-merino-crew.jpg",
     gallery: ["/images/p-merino-crew.jpg", "/images/l-merino-crew-sweater.jpg"],
+    video: `${VIDEOS}/merino-crew-sweater.mp4`,
     colors: [
       { name: "Oat", hex: "#d8ccbb", image: "/images/p-merino-crew.jpg" },
       { name: "Charcoal", hex: "#4a4744", image: "/images/p-merino-crew-charcoal.jpg" },
@@ -278,6 +297,7 @@ export const products: Product[] = [
     reviewCount: 154,
     image: "/images/p-speckled-mug-set.jpg",
     gallery: ["/images/p-speckled-mug-set.jpg", "/images/l-speckled-mug-set.jpg"],
+    video: `${VIDEOS}/speckled-mug-set.mp4`,
     stock: 60,
     isNew: true,
     description:
@@ -314,64 +334,8 @@ export const products: Product[] = [
   },
 ];
 
-export const getProduct = (slug: string) => products.find((p) => p.slug === slug);
-export const featuredProducts = products.slice(0, 4);
-/** Every word must appear in name, category, description or a color name. Postgres full-text in Phase 3. */
-export function searchProducts(q: string, pool = products) {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const inName = (p: Product) => words.filter((w) => p.name.toLowerCase().includes(w)).length;
-  return pool
-    .filter((p) => {
-      const text = [p.name, categoryName(p.category), p.description, ...(p.colors?.map((c) => c.name) ?? [])].join(" ").toLowerCase();
-      return words.every((w) => text.includes(w));
-    })
-    .sort((a, b) => inName(b) - inName(a)); // name hits first
-}
 
-/** Fake SKU/variant rows (admin + cart). One row per color × size. */
-export function variantsOf(p: Product) {
-  const colors = p.colors?.map((c) => c.name) ?? [undefined];
-  const sizes = p.sizes ?? [undefined];
-  const rows = colors.flatMap((color) => sizes.map((size) => ({ color, size })));
-  return rows.map(({ color, size }, i) => {
-    const soldOut = size ? p.soldOutSizes?.includes(size) : false;
-    return {
-      sku: [p.slug.split("-").map((w) => w[0]).join("").toUpperCase(), color?.slice(0, 3).toUpperCase(), size]
-        .filter(Boolean)
-        .join("-"),
-      color,
-      size,
-      priceCents: p.priceCents,
-      compareAtCents: p.compareAtCents,
-      stock: soldOut ? 0 : Math.max(1, Math.round(p.stock / rows.length) + ((i * 3) % 4) - 1),
-      lowStockThreshold: LOW_STOCK,
-    };
-  });
-}
-
-export const reviews = [
-  {
-    name: "Amelia R.",
-    place: "Brooklyn, NY",
-    product: "Dune Stoneware Vase",
-    quote: "Even better in person. The glaze has a soft speckle that catches the morning light.",
-  },
-  {
-    name: "Marcus T.",
-    place: "Austin, TX",
-    product: "Pleated Linen Table Lamp",
-    quote: "I asked the assistant for a reading lamp under $200 and it found this in seconds. Beautifully packed, too.",
-  },
-  {
-    name: "Priya S.",
-    place: "Portland, OR",
-    product: "Merino Crew Sweater",
-    quote: "The softest sweater I own. I bought the oat and went back for a second one a week later.",
-  },
-];
-
-/** Generic product reviews shown on every PDP (fake). */
-export const productReviews = [
+export const reviewTemplates = [
   {
     id: "r1",
     name: "Hannah W.",
@@ -406,58 +370,8 @@ export const productReviews = [
   },
 ];
 
-/** % of reviews per star (5→1), for the rating breakdown bars. */
-export const ratingBreakdown = [78, 15, 5, 1, 1];
 
-export const user = {
-  name: "Alex Morgan",
-  firstName: "Alex",
-  email: "alex@example.com",
-  memberSince: "2025-03-14",
-  role: "admin" as "admin" | "user",
-  address: { line1: "214 Linden Street", line2: "Apt 3B", city: "Brooklyn", state: "NY", zip: "11221", country: "United States" },
-};
-
-export type CartLine = { slug: string; color?: string; size?: string; qty: number };
-
-export const seedCart: CartLine[] = [
-  { slug: "merino-crew-sweater", color: "Oat", size: "M", qty: 1 },
-  { slug: "dune-stoneware-vase", qty: 2 },
-];
-
-export const seedWishlist = ["cove-boucle-lounge-chair", "travertine-dome-lamp", "everyday-leather-tote"];
-
-export const FREE_SHIPPING_CENTS = 7500;
-export const STANDARD_SHIPPING_CENTS = 599;
-
-export type OrderStatus =
-  | "pending"
-  | "paid"
-  | "processing"
-  | "shipped"
-  | "delivered"
-  | "cancelled"
-  | "refunded"
-  | "partially_refunded";
-
-export type Order = {
-  id: string;
-  number: string;
-  date: string;
-  status: OrderStatus;
-  items: { slug: string; name: string; image: string; options?: string; unitPriceCents: number; qty: number }[];
-  subtotalCents: number;
-  shippingCents: number;
-  taxCents: number;
-  discountCents: number;
-  totalCents: number;
-  refundedCents: number;
-  carrier?: string;
-  trackingNumber?: string;
-  events: { status: OrderStatus; at: string; note?: string }[];
-};
-
-export const orders: Order[] = [
+export const myOrders: SeedOrder[] = [
   {
     id: "1048",
     number: "ORD-1048",
@@ -546,15 +460,35 @@ export const orders: Order[] = [
   },
 ];
 
-export const getOrder = (id: string) => orders.find((o) => o.id === id);
 
-export const orderStatusLabel: Record<OrderStatus, string> = {
-  pending: "Pending",
-  paid: "Paid",
-  processing: "Processing",
-  shipped: "Shipped",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-  refunded: "Refunded",
-  partially_refunded: "Partially refunded",
-};
+/** The seeded admin's own address (their 4 orders ship here). */
+export const ownerAddress = { line1: "214 Linden Street", line2: "Apt 3B", city: "Brooklyn", state: "NY", zip: "11221", country: "United States" };
+
+type LineSpec = [slug: string, qty: number, options?: string];
+type OtherOrder = [at: string, status: Status, name: string, email: string, line1: string, city: string, state: string, zip: string, lines: LineSpec[], opts?: { discountCents?: number; refundedCents?: number; carrier?: string; trackingNumber?: string; payment?: string }];
+
+/** Detailed recent orders from other customers (were the admin demo data). */
+export const otherOrders: OtherOrder[] = [
+  ["2026-12-09T08:12:00Z", "pending", "Maya Chen", "maya.chen@example.com", "88 Valencia St", "San Francisco", "CA", "94103", [["travertine-dome-lamp", 1]], { payment: "Awaiting payment" }],
+  ["2026-12-08T21:40:00Z", "paid", "Jonah Whitfield", "jonah.w@example.com", "12 Elm Row", "Portland", "OR", "97205", [["cable-knit-cardigan", 1, "Camel · M"], ["cashmere-rib-beanie", 1, "Oatmeal"]]],
+  ["2026-12-08T14:05:00Z", "processing", "Priya Raman", "priya.raman@example.com", "455 Oak Ave", "Austin", "TX", "78704", [["cove-boucle-lounge-chair", 1]], { payment: "Amex •••• 1005" }],
+  ["2026-12-07T19:22:00Z", "processing", "Theo Laurent", "theo@example.com", "9 Harbor Ln", "Boston", "MA", "02110", [["speckled-mug-set", 2], ["dune-stoneware-vase", 1]]],
+  ["2026-12-06T16:48:00Z", "shipped", "Hannah Okafor", "hannah.okafor@example.com", "301 Pine St", "Seattle", "WA", "98101", [["waffle-wool-throw", 1, "Oatmeal"], ["pleated-linen-table-lamp", 1]], { carrier: "UPS", trackingNumber: "1Z999AA10123451051" }],
+  ["2026-12-04T11:30:00Z", "delivered", "Sam Rivera", "sam.rivera@example.com", "77 Mission Blvd", "Denver", "CO", "80202", [["arc-walnut-side-table", 1]], { carrier: "FedEx", trackingNumber: "794612345678" }],
+  ["2026-11-30T10:02:00Z", "partially_refunded", "Elena Petrova", "elena.p@example.com", "16 Court St", "Chicago", "IL", "60607", [["merino-crew-sweater", 2, "Charcoal · S"], ["cashmere-rib-beanie", 1, "Oatmeal"]], { carrier: "USPS", trackingNumber: "9400111899223100001044", refundedCents: 10670 }],
+  ["2026-11-27T07:55:00Z", "delivered", "Marcus Bell", "marcus.bell@example.com", "500 Grand Ave", "Oakland", "CA", "94610", [["everyday-leather-tote", 1, "Tan"], ["speckled-mug-set", 1]], { carrier: "UPS", trackingNumber: "1Z999AA10123451039", discountCents: 2870 }],
+  ["2026-11-24T13:15:00Z", "cancelled", "Ava Lindqvist", "ava.l@example.com", "4 Birch Ct", "Minneapolis", "MN", "55401", [["terra-vase-trio", 1]]],
+];
+
+/** Names + cities for the generated order history behind the dashboard charts. */
+export const customers: [name: string, city: string, state: string, zip: string][] = [
+  ["Olivia Grant", "New York", "NY", "10012"], ["Liam Novak", "Chicago", "IL", "60614"], ["Emma Sato", "Seattle", "WA", "98103"],
+  ["Noah Adeyemi", "Atlanta", "GA", "30307"], ["Ava Morales", "Miami", "FL", "33137"], ["Lucas Berg", "Denver", "CO", "80205"],
+  ["Mia Thompson", "Austin", "TX", "78702"], ["Ethan Park", "San Diego", "CA", "92104"], ["Isla Fraser", "Portland", "OR", "97214"],
+  ["Leo Rossi", "Philadelphia", "PA", "19125"], ["Zoe Kaplan", "Boston", "MA", "02118"], ["Mateo Silva", "Phoenix", "AZ", "85004"],
+  ["Chloe Dubois", "Nashville", "TN", "37206"], ["Henry Walsh", "Minneapolis", "MN", "55408"], ["Aria Patel", "San Jose", "CA", "95112"],
+  ["Jack Okoro", "Detroit", "MI", "48201"], ["Nora Lind", "Salt Lake City", "UT", "84102"], ["Felix Wagner", "Pittsburgh", "PA", "15213"],
+];
+
+/** Extra review voices so every product gets a handful of reviews. */
+export const reviewAuthors = ["Hannah W.", "Daniel K.", "Sofia L.", "Jonah P.", "Amelia R.", "Marcus T.", "Priya S.", "Grace H.", "Owen M.", "Lena V."];

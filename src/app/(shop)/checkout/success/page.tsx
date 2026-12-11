@@ -4,13 +4,16 @@ import { CheckIcon } from "lucide-react";
 import { AddressLines, OrderItems, OrderTotals } from "@/components/account/order";
 import { Eyebrow } from "@/components/shop/section-heading";
 import { buttonVariants } from "@/components/ui/button";
-import { orders, user } from "@/lib/fake-data";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { requireUser } from "@/lib/auth/server";
+import { getMyOrders } from "@/server/orders";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Order confirmed" };
 
-// ponytail: fake confirmation. Phase 4 reads ?session_id, loads the order via the Stripe webhook-written row.
-const order = orders[0];
+// ponytail: shows the shopper's latest order. Once Stripe is wired, read ?session_id and load that order instead.
 
 const NEXT_STEPS = [
   ["We pack it", "Your order is packed at our Brooklyn studio within one business day."],
@@ -20,13 +23,23 @@ const NEXT_STEPS = [
 
 export default function CheckoutSuccessPage() {
   return (
+    <Suspense fallback={<Skeleton className="mx-auto mt-16 h-96 max-w-5xl rounded-2xl" />}>
+      <Confirmation />
+    </Suspense>
+  );
+}
+
+async function Confirmation() {
+  const [user, [order]] = await Promise.all([requireUser(), getMyOrders()]);
+  if (!order) redirect("/account/orders");
+  return (
     <div className="mx-auto max-w-5xl px-4 pt-10 sm:px-6 md:pt-16">
       <div className="flex flex-col items-center text-center">
         <span className="grid size-14 place-items-center rounded-full bg-foreground text-background">
           <CheckIcon className="size-6" strokeWidth={2.5} />
         </span>
         <Eyebrow className="mt-6">Order confirmed</Eyebrow>
-        <h1 className="mt-3 font-heading text-4xl font-medium tracking-tight md:text-5xl">Thank you, {user.firstName}.</h1>
+        <h1 className="mt-3 font-heading text-4xl font-medium tracking-tight md:text-5xl">Thank you, {user.name.split(" ")[0]}.</h1>
         <p className="mt-3 max-w-md text-muted-foreground">
           Order <span className="font-medium text-foreground">{order.number}</span> is in. We emailed a receipt to{" "}
           <span className="font-medium text-foreground">{user.email}</span>.
@@ -47,8 +60,8 @@ export default function CheckoutSuccessPage() {
         <div className="space-y-6">
           <section className="rounded-2xl border bg-card p-5 sm:p-6">
             <h2 className="font-heading text-xl font-medium">Shipping to</h2>
-            <p className="mt-4 text-sm font-medium">{user.name}</p>
-            <AddressLines address={user.address} />
+            <p className="mt-4 text-sm font-medium">{order.shippingAddress.name}</p>
+            <AddressLines address={order.shippingAddress} />
           </section>
           <section className="rounded-2xl bg-secondary p-5 sm:p-6">
             <h2 className="font-heading text-xl font-medium">What happens next</h2>

@@ -5,8 +5,9 @@ import { useState } from "react";
 import { MinusIcon, PlayIcon, PlusIcon, RotateCcwIcon, SparklesIcon, TruckIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { categoryName, LOW_STOCK, type Product } from "@/lib/fake-data";
+import { LOW_STOCK, type Product } from "@/lib/catalog";
 import { cn, formatPrice } from "@/lib/utils";
+import { HlsVideo } from "./hls-video";
 import { CompareToggle, WishlistButton } from "./product-actions";
 import { Stars } from "./product-card";
 import { useStore } from "./store";
@@ -45,7 +46,7 @@ function Gallery({ product, media }: { product: Product; media: Media[] }) {
         {current.type === "image" ? (
           <Image key={current.src} src={current.src} alt={product.name} fill preload sizes="(min-width: 1024px) 45vw, 100vw" className="animate-in object-cover duration-500 fade-in" />
         ) : (
-          <video key={current.src} src={current.src} autoPlay muted loop playsInline className="size-full object-cover" aria-label={`${product.name} in a room, day to night`} />
+          <HlsVideo key={current.src} src={current.src} autoPlay muted loop playsInline className="size-full object-cover" aria-label={`${product.name} video`} />
         )}
         {product.isNew && <span className="absolute top-4 left-4 rounded-full bg-background/90 px-3 py-1 text-xs tracking-wider uppercase">New</span>}
       </div>
@@ -78,7 +79,7 @@ export function ProductHero({ product }: { product: Product }) {
       <Gallery product={product} media={media} />
 
       <div>
-        <p className="text-xs tracking-[0.25em] text-muted-foreground uppercase">{categoryName(product.category)}</p>
+        <p className="text-xs tracking-[0.25em] text-muted-foreground uppercase">{product.categoryName}</p>
         <h1 className="mt-3 font-heading text-4xl leading-tight tracking-tight sm:text-5xl">{product.name}</h1>
         <a href="#reviews" className="mt-4 flex w-fit items-center gap-2 text-sm">
           <Stars rating={product.rating} />
@@ -165,15 +166,15 @@ export function ProductHero({ product }: { product: Product }) {
               <PlusIcon />
             </Button>
           </div>
-          <Button size="lg" className="h-12 flex-1 rounded-full text-base" onClick={add}>
-            Add to bag · {formatPrice(product.priceCents * qty)}
+          <Button size="lg" className="h-12 flex-1 rounded-full text-base" onClick={add} disabled={product.stock === 0}>
+            {product.stock === 0 ? "Sold out" : `Add to bag · ${formatPrice(product.priceCents * qty)}`}
           </Button>
           <WishlistButton slug={product.slug} className="size-12 border bg-transparent" />
         </div>
 
         <p className="mt-4 flex items-center gap-2 text-sm">
           <span className={cn("size-2 rounded-full", product.stock <= LOW_STOCK ? "bg-caramel" : "bg-emerald-600")} />
-          {product.stock <= LOW_STOCK ? `Only ${product.stock} left, order soon` : "In stock, ships in 1–2 business days"}
+          {product.stock === 0 ? "Sold out" : product.stock <= LOW_STOCK ? `Only ${product.stock} left, order soon` : "In stock, ships in 1–2 business days"}
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">

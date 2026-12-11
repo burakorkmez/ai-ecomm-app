@@ -2,15 +2,18 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { SiteHeader } from "@/components/shop/site-header";
 import { SiteFooter } from "@/components/shop/site-footer";
+import { SessionStore } from "@/components/shop/session-store";
 import { StoreProvider } from "@/components/shop/store";
+import { getCatalog } from "@/server/catalog";
 import { CartSheet } from "@/components/shop/cart";
 import { LogoMark } from "@/components/shop/logo";
 import { cn } from "@/lib/utils";
 
 // Renders under the root layout only, so it brings its own shop chrome.
-export default function NotFound() {
+export default async function NotFound() {
   return (
-    <StoreProvider>
+    <StoreProvider catalog={await getCatalog()}>
+      <SessionStore />
       <SiteHeader />
       <main className="mx-auto flex max-w-xl flex-1 flex-col items-center px-6 py-28 text-center">
         <LogoMark className="size-12 text-caramel" />

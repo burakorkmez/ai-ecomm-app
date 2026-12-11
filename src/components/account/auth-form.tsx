@@ -1,18 +1,64 @@
 "use client";
 
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { isAuthError } from "@neon/auth/next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { authClient } from "@/lib/auth/client";
 
-// ponytail: fake auth. Phase 2 swaps this for Neon Auth (email/password + Google OAuth).
 // method="post" so that even a no-JS submit never puts credentials in the URL.
 
+const MESSAGES: Record<string, string> = {
+  invalid_credentials: "Wrong email or password.",
+  user_already_exists: "An account with this email already exists. Sign in instead.",
+  weak_password: "Choose a stronger password (at least 8 characters).",
+};
+
+function errorMessage(error: unknown) {
+  if (isAuthError(error)) return MESSAGES[error.code ?? ""] ?? error.message;
+  return "Something went wrong. Please try again.";
+}
+
+// The OAuth callback must land on a path proxy.ts matches: the proxy finishes Google sign-in there.
+const AFTER_AUTH = "/account";
+
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
-  const router = useRouter();
   const signUp = mode === "sign-up";
+  const [pending, setPending] = useState<"google" | "email" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(kind: "google" | "email", action: () => Promise<unknown>) {
+    setPending(kind);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(errorMessage(e));
+      setPending(null);
+    }
+  }
+
+  function google() {
+    // Navigates to Google; on success we come back to AFTER_AUTH.
+    run("google", () => authClient.signIn.social({ provider: "google", callbackURL: new URL(AFTER_AUTH, location.href).href }));
+  }
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const email = String(form.get("email"));
+    const password = String(form.get("password"));
+    run("email", async () => {
+      if (signUp) await authClient.signUp.email({ name: String(form.get("name")), email, password });
+      else await authClient.signIn.email({ email, password });
+      // Full load on purpose: the client router may hold a pre-sign-in /account (the proxy's redirect to sign-in).
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      location.assign(AFTER_AUTH);
+    });
+  }
 
   return (
     <div className="space-y-6">
@@ -20,10 +66,11 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         type="button"
         variant="outline"
         className="h-12 w-full rounded-full"
-        onClick={() => router.push("/account")}
+        disabled={pending !== null}
+        onClick={google}
       >
         <GoogleIcon />
-        Continue with Google
+        {pending === "google" ? "Redirecting to Google…" : "Continue with Google"}
       </Button>
 
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -32,14 +79,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         <span className="h-px flex-1 bg-border" />
       </div>
 
-      <form
-        method="post"
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          router.push("/account");
-        }}
-      >
+      <form method="post" className="space-y-4" onSubmit={submit}>
         {signUp && (
           <div className="space-y-2">
             <Label htmlFor="name">Full name</Label>
@@ -57,7 +97,8 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
               <button
                 type="button"
                 className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                onClick={() => toast("Check your inbox", { description: "If that email has an account, we sent a reset link." })}
+                // ponytail: password reset not wired yet (needs Neon Auth email OTP or custom SMTP for links).
+                onClick={() => toast("Password reset is coming soon", { description: "You can still sign in with Google if it’s linked to this email." })}
               >
                 Forgot password?
               </button>
@@ -74,8 +115,13 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
           />
           {signUp && <p className="text-xs text-muted-foreground">At least 8 characters.</p>}
         </div>
-        <Button type="submit" className="h-12 w-full rounded-full">
-          {signUp ? "Create account" : "Sign in"}
+        {error && (
+          <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="h-12 w-full rounded-full" disabled={pending !== null}>
+          {pending === "email" ? (signUp ? "Creating account…" : "Signing in…") : signUp ? "Create account" : "Sign in"}
         </Button>
       </form>
 

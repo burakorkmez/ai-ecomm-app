@@ -7,15 +7,15 @@ import { BadgeCheckIcon, SparklesIcon } from "lucide-react";
 import { ProductHero } from "@/components/shop/product-detail";
 import { ProductCard, Stars } from "@/components/shop/product-card";
 import { SectionHeading } from "@/components/shop/section-heading";
-import { categoryName, getProduct, productReviews, products, ratingBreakdown } from "@/lib/fake-data";
+import { getCatalog, getProduct, getProductReviews } from "@/server/catalog";
 import { formatDate } from "@/lib/utils";
 
-export function generateStaticParams() {
-  return products.map((p) => ({ slug: p.slug }));
+export async function generateStaticParams() {
+  return (await getCatalog()).products.map((p) => ({ slug: p.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/products/[slug]">): Promise<Metadata> {
-  const product = getProduct((await params).slug);
+  const product = await getProduct((await params).slug);
   return product ? { title: product.name, description: product.description, openGraph: { images: [product.image] } } : {};
 }
 
@@ -44,8 +44,9 @@ function PdpSkeleton() {
 }
 
 async function ProductContent({ params }: { params: PageProps<"/products/[slug]">["params"] }) {
-  const product = getProduct((await params).slug);
+  const product = await getProduct((await params).slug);
   if (!product) notFound();
+  const [{ products }, { reviews, breakdown }] = await Promise.all([getCatalog(), getProductReviews(product.id)]);
 
   const related = [...products.filter((p) => p.category === product.category), ...products]
     .filter((p, i, all) => p.slug !== product.slug && all.indexOf(p) === i)
@@ -59,7 +60,7 @@ async function ProductContent({ params }: { params: PageProps<"/products/[slug]"
         </Link>
         {" / "}
         <Link href={`/categories/${product.category}`} className="hover:text-foreground">
-          {categoryName(product.category)}
+          {product.categoryName}
         </Link>
         {" / "}
         <span className="text-foreground">{product.name}</span>
@@ -77,7 +78,7 @@ async function ProductContent({ params }: { params: PageProps<"/products/[slug]"
               <p className="mt-2 text-sm text-muted-foreground">Based on {product.reviewCount} reviews</p>
             </div>
             <ul className="space-y-2 text-sm">
-              {ratingBreakdown.map((pct, i) => (
+              {breakdown.map((pct, i) => (
                 <li key={i} className="flex items-center gap-3">
                   <span className="w-3 text-muted-foreground">{5 - i}</span>
                   <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
@@ -106,7 +107,8 @@ async function ProductContent({ params }: { params: PageProps<"/products/[slug]"
           </div>
 
           <ul className="divide-y border-y">
-            {productReviews.map((r) => (
+            {reviews.length === 0 && <li className="py-10 text-sm text-muted-foreground">No reviews yet. Buyers can review a piece once it’s delivered.</li>}
+            {reviews.map((r) => (
               <li key={r.id} className="grid gap-3 py-7 sm:grid-cols-[10rem_1fr] sm:gap-8">
                 <div className="text-sm">
                   <p className="font-medium">{r.name}</p>
@@ -127,7 +129,7 @@ async function ProductContent({ params }: { params: PageProps<"/products/[slug]"
       </section>
 
       <section className="mt-28">
-        <SectionHeading eyebrow="You may also like" title="Pairs beautifully with" href={`/categories/${product.category}`} cta={`More ${categoryName(product.category).toLowerCase()}`} />
+        <SectionHeading eyebrow="You may also like" title="Pairs beautifully with" href={`/categories/${product.category}`} cta={`More ${product.categoryName.toLowerCase()}`} />
         <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 lg:grid-cols-4">
           {related.map((p) => (
             <ProductCard key={p.slug} product={p} />

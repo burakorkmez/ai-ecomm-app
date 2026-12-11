@@ -3,68 +3,26 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpIcon, PackageIcon, SearchIcon, SparklesIcon, XIcon } from "lucide-react";
+import { useVisitorData } from "@fingerprint/react";
+import { ArrowUpIcon, PackageIcon, SparklesIcon, XIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { getProduct, orders, orderStatusLabel, products, searchProducts, user, type Order, type Product } from "@/lib/fake-data";
+import { getProduct, orders, orderStatusLabel, user, type Order, type Product } from "@/lib/fake-data";
 import { cn, formatPrice } from "@/lib/utils";
 import { LogoMark } from "./logo";
 import { useStore } from "./store";
 
-type Msg = { id: number; role: "user" | "assistant"; text: string; tool?: string; products?: Product[]; order?: Order };
+type Msg = { id: number; role: "user" | "assistant"; text: string; products?: Product[]; order?: Order };
+type ChatEvent = { type: "text"; delta: string } | { type: "products"; slugs: string[] } | { type: "order"; number: string };
 
 const SUGGESTIONS = ["A cozy gift under $100", "Lighting for a reading nook", "Which knit is warmer?", "Where’s my order?"];
-
-const pick = (...slugs: string[]) => slugs.map(getProduct).filter((p): p is Product => !!p);
-
-// ponytail: canned keyword replies stand in for the streamed agent (Phase 5: AI SDK + catalog tools).
-function replyFor(input: string): Omit<Msg, "id" | "role"> {
-  const t = input.toLowerCase();
-  if (/order|track|ship|deliver/.test(t)) {
-    const order = orders[0];
-    return {
-      tool: "Checked your recent orders",
-      text: `Your most recent order, ${order.number}, is ${orderStatusLabel[order.status].toLowerCase()} with ${order.carrier}. It should arrive in the next two days.`,
-      order,
-    };
-  }
-  if (/gift|present|under|\$/.test(t)) {
-    return {
-      tool: "Searched products · under $100",
-      text: "Here are three under-$100 pieces that feel personal rather than generic. The throw is the crowd-pleaser; the cashmere beanie is the quiet-luxury pick.",
-      products: pick("waffle-wool-throw", "cashmere-rib-beanie", "speckled-mug-set"),
-    };
-  }
-  if (/lamp|light|read|nook/.test(t)) {
-    return {
-      tool: "Searched products · lighting",
-      text: "For reading you want warm, diffused light near eye level. The pleated linen lamp gives a soft glow (only a few left); the travertine dome is the sculptural option.",
-      products: pick("pleated-linen-table-lamp", "travertine-dome-lamp"),
-    };
-  }
-  if (/knit|sweater|cardigan|warm/.test(t)) {
-    return {
-      tool: "Compared 2 products",
-      text: "The cable-knit cardigan is the heavier, warmer knit, made for cold days. The merino crew is finer and layers easily under a coat. Both run true to size.",
-      products: pick("cable-knit-cardigan", "merino-crew-sweater"),
-    };
-  }
-  const hits = searchProducts(input).slice(0, 3);
-  return hits.length
-    ? { tool: `Searched products · “${input}”`, text: "Here’s what I found. Want me to narrow it down by price or color?", products: hits }
-    : {
-        tool: `Searched products · “${input}”`,
-        text: "I couldn’t find an exact match, but these are what customers are loving this week. Tell me a bit more about the room or the person and I’ll refine.",
-        products: products.slice(0, 3),
-      };
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function StylistChat() {
   const { chatOpen, setChatOpen, compare } = useStore();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
+  const [credits, setCredits] = useState<number | null>(null);
+  const { getData } = useVisitorData({ immediate: false });
   const listRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(0);
 
@@ -72,26 +30,56 @@ export function StylistChat() {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [msgs]);
 
+  useEffect(() => {
+    if (!chatOpen || credits !== null) return;
+    getData()
+      .then(({ event_id }) => fetch(`/api/chat?eventId=${encodeURIComponent(event_id)}`))
+      .then((r) => r.json())
+      .then((d) => d.credits !== undefined && setCredits(d.credits))
+      .catch(console.error); // send() shows the shopper what went wrong
+  }, [chatOpen, credits, getData]);
+
   async function send(text: string) {
     text = text.trim();
-    if (!text || busy) return;
+    if (!text || busy || credits === 0) return;
     setInput("");
     setBusy(true);
     const id = (nextId.current += 2);
-    const reply = replyFor(text);
-    const patch = (p: Partial<Msg>) => setMsgs((m) => m.map((x) => (x.id === id + 1 ? { ...x, ...p } : x)));
-
+    const history = [...msgs, { role: "user", text }].filter((m) => m.text).map((m) => ({ role: m.role, content: m.text }));
+    const patch = (fn: (m: Msg) => Partial<Msg>) => setMsgs((ms) => ms.map((x) => (x.id === id + 1 ? { ...x, ...fn(x) } : x)));
     setMsgs((m) => [...m, { id, role: "user", text }, { id: id + 1, role: "assistant", text: "" }]);
-    await sleep(500);
-    patch({ tool: reply.tool });
-    await sleep(700);
-    const words = reply.text.split(" ");
-    for (let i = 1; i <= words.length; i++) {
-      patch({ text: words.slice(0, i).join(" ") });
-      await sleep(28);
+
+    try {
+      // Only the event ID goes to the server; it looks up the visitor ID itself, so the client can't fake one.
+      const visit = await getData().catch(() => null);
+      if (!visit) return patch(() => ({ text: "We couldn’t verify your browser. If you use an ad blocker, allow this site and try again." }));
+      const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId: visit.event_id, messages: history }) });
+      const left = res.headers.get("x-credits-left");
+      if (left) setCredits(Number(left));
+      if (!res.ok || !res.body) {
+        const { error } = await res.json().catch(() => ({}));
+        if (error) patch(() => ({ text: error }));
+        return;
+      }
+      // NDJSON: one event per line; a read can end mid-line, so keep the tail for the next chunk.
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = "";
+      for (let r = await reader.read(); !r.done; r = await reader.read()) {
+        const lines = (buf + r.value).split("\n");
+        buf = lines.pop()!;
+        for (const line of lines) {
+          const e: ChatEvent = JSON.parse(line);
+          if (e.type === "text") patch((m) => ({ text: m.text + e.delta }));
+          else if (e.type === "products") patch(() => ({ products: e.slugs.map(getProduct).filter((p): p is Product => !!p) }));
+          else if (e.type === "order") patch(() => ({ order: orders.find((o) => o.number === e.number) }));
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      patch((m) => (m.text || m.products || m.order ? {} : { text: "Sorry, I couldn’t answer that. Please try again." }));
+      setBusy(false);
     }
-    patch({ products: reply.products, order: reply.order });
-    setBusy(false);
   }
 
   return (
@@ -139,7 +127,7 @@ export function StylistChat() {
           <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-secondary px-4 py-3 text-sm">
             Hi {user.firstName}! I can find pieces, compare options, check sizing or track an order. What are you shopping for?
           </div>
-          {msgs.length === 0 && (
+          {msgs.length === 0 && credits !== 0 && (
             <div className="flex flex-wrap gap-2">
               {SUGGESTIONS.map((s) => (
                 <button key={s} type="button" onClick={() => send(s)} className="rounded-full border bg-card px-3 py-1.5 text-xs transition-colors hover:bg-muted">
@@ -156,13 +144,8 @@ export function StylistChat() {
               </div>
             ) : (
               <div key={m.id} className="space-y-3">
-                {m.tool && (
-                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <SearchIcon className="size-3" /> {m.tool}
-                  </p>
-                )}
                 {m.text ? (
-                  <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-secondary px-4 py-3 text-sm">{m.text}</div>
+                  <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-secondary px-4 py-3 text-sm whitespace-pre-line">{m.text}</div>
                 ) : (
                   <div className="flex w-fit gap-1 rounded-2xl rounded-tl-sm bg-secondary px-4 py-3.5" aria-label="Stylist is typing">
                     {[0, 150, 300].map((d) => (
@@ -211,15 +194,19 @@ export function StylistChat() {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Describe what you’re looking for…"
+              placeholder={credits === 0 ? "You’ve used your free messages" : "Describe what you’re looking for…"}
+              disabled={credits === 0}
+              maxLength={2000}
               aria-label="Message the stylist"
               className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
-            <Button type="submit" size="icon" className="rounded-full" disabled={busy || !input.trim()} aria-label="Send">
+            <Button type="submit" size="icon" className="rounded-full" disabled={busy || !input.trim() || credits === 0} aria-label="Send">
               <ArrowUpIcon />
             </Button>
           </div>
-          <p className="mt-2 text-center text-[0.7rem] text-muted-foreground">AI can make mistakes. Prices and stock are always live.</p>
+          <p className="mt-2 text-center text-[0.7rem] text-muted-foreground">
+            {credits !== null && `${credits} free message${credits === 1 ? "" : "s"} left · `}AI can make mistakes.
+          </p>
         </form>
       </section>
     </>

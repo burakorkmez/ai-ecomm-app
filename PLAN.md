@@ -57,7 +57,7 @@ Money is stored in integer cents. Users live in Neon Auth's `neon_auth.user` tab
 - **order_events**: orderId, status, note, createdAt. These drive the customer timeline and the audit log.
 - **reviews**: productId, userId, rating 1–5, title, body, createdAt; unique(userId, productId). Only allowed when the user has a delivered order containing the product.
 - **chat_conversations**: id, userId, title, timestamps. **chat_messages**: conversationId, role, content, products jsonb (card snapshots), createdAt.
-- **ai_usage**: (userId, feature, day) primary key, count.
+- **ai_usage**: (visitorId, feature, day) primary key, count. `visitorId` is the Fingerprint visitor ID, verified server-side.
 - **ai_comparisons**: key (hash of sorted ids plus their updatedAt) primary key, result jsonb, createdAt.
 - **stripe_events**: eventId primary key, type, processedAt, error. Used for webhook idempotency and as a failure log the admin can see.
 
@@ -92,7 +92,7 @@ Indexes: GIN on `searchTsv`, HNSW on `embedding` (cosine), B-tree on foreign key
 - **Visual search:** a server action receives the downscaled image (base64) → a vision model returns structured attributes (category, colors, style, material, a short description) → that text is embedded and run through the same hybrid search (vector-weighted).
 - **Description generator:** the admin clicks Generate → structured output (description, highlights, SEO meta description) built from the name, attributes, and optionally the first image → fills the form for the admin to edit before saving.
 - **Compare:** the spec table comes straight from DB attributes and variants. The AI verdict comes from structured output, cached in `ai_comparisons`.
-- **AI quotas:** a single atomic statement, `INSERT … ON CONFLICT DO UPDATE SET count = count + 1 WHERE ai_usage.count < $limit RETURNING count`, where no row returned means the limit is reached. Limits per user per day: chat 50, visual 20, compare 30. Admins are exempt. An OpenAI monthly budget cap is also set in the OpenAI dashboard.
+- **AI quotas:** a single atomic statement, `INSERT … ON CONFLICT DO UPDATE SET count = count + 1 WHERE ai_usage.count < $limit RETURNING count`, where no row returned means the limit is reached. Limits per Fingerprint visitor per day: chat 50, visual 20, compare 30. Admins are exempt. An OpenAI monthly budget cap is also set in the OpenAI dashboard.
 
 ### SEO
 `generateMetadata` on home, category, and product pages (Open Graph image from an ImageKit transform). JSON-LD `Product` on product pages (price, availability, aggregateRating). `sitemap.ts` covers active products and categories. `robots.ts` disallows `/admin`, `/account`, `/api`, `/checkout`, and `/search/visual`. Supported browsers: the last two versions of evergreen browsers.
@@ -104,7 +104,7 @@ Indexes: GIN on `searchTsv`, HNSW on `embedding` (cosine), B-tree on foreign key
 - The ImageKit auth route is admin-only.
 - Every query that touches orders, wishlist, or chat checks ownership.
 - Reviews require a verified purchase.
-- AI endpoints are login-only and quota-limited.
+- AI endpoints are login-only and quota-limited per Fingerprint visitor ID. Fingerprint Bot Detection blocks bots: only `bot: "not_detected"` events get through.
 - Account deletion uses Neon Auth's `deleteUser`. The user's cart, wishlist, chats, reviews, and usage rows are deleted; orders are kept with `userId = null` for accounting.
 
 ### Observability (per decision: admin-only)

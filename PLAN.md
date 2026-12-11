@@ -38,7 +38,7 @@ Multi-vendor, multi-currency/international, live carrier rates or labels, live c
 `proxy.ts` (Next 16's replacement for middleware) uses `auth.middleware()` for redirects only. Every server action and route handler re-checks access with `requireUser()` / `requireAdmin()`; proxy is not the authorization layer.
 
 ### UI
-- Minimal luxe: neutral palette, editorial serif display font with a sans body font, large imagery, generous whitespace. Light and dark themes via `next-themes`, defaulting to the system setting.
+- Minimal luxe: neutral palette, editorial serif display font with a sans body font, large imagery, generous whitespace. Light theme only (dark mode dropped 2026-12-09; the `.dark` tokens remain only to style the espresso footer).
 - Mobile-first and fully responsive. The admin area is desktop-first but usable on a tablet.
 - Every data view gets a skeleton `loading.tsx`, an `error.tsx` boundary, and a designed empty state (empty cart, no results, no orders, empty chat with suggestion chips).
 - shadcn components: Sheet (cart drawer, mobile nav, chat), Dialog, Table (admin, built on TanStack Table), Form (react-hook-form + zod), Sonner toasts, Charts (admin analytics).

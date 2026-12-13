@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { orderStatusLabel, type AdminOrder, type OrderStatus } from "@/lib/catalog";
-import { resendConfirmation, updateOrder } from "@/server/admin";
+import { refundOrder, resendConfirmation, updateOrder } from "@/server/admin";
 import { formatPrice } from "@/lib/utils";
 
 const STATUS_ITEMS = Object.entries(orderStatusLabel).map(([value, label]) => ({ value, label }));
@@ -50,12 +50,17 @@ export function RefundDialog({ order }: { order: AdminOrder }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState((maxCents / 100).toFixed(2));
   const [restock, setRestock] = useState<string[]>([]);
+  const [refunding, setRefunding] = useState(false);
   const cents = Math.round(Number(amount) * 100);
   const valid = cents > 0 && cents <= maxCents;
 
-  // ponytail: refunds go through Stripe (PLAN.md "Refunds"); nothing is recorded until the keys are added.
-  function confirm() {
-    toast.error("Refunds need Stripe", { description: "Add Stripe keys to issue refunds. Nothing was refunded." });
+  async function confirm() {
+    setRefunding(true);
+    const error = await refundOrder(Number(order.id), cents, restock).catch(() => "Something went wrong.");
+    setRefunding(false);
+    if (error) return toast.error("Refund failed", { description: error });
+    toast.success(`Refunded ${formatPrice(cents)}`, { description: restock.length ? "Items restocked" : undefined });
+    setOpen(false);
   }
 
   return (
@@ -122,7 +127,8 @@ export function RefundDialog({ order }: { order: AdminOrder }) {
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button variant="destructive" disabled={!valid} onClick={confirm}>
+          <Button variant="destructive" disabled={!valid || refunding} onClick={confirm}>
+            {refunding && <Loader2Icon className="animate-spin" />}
             Refund {valid ? formatPrice(cents) : ""}
           </Button>
         </DialogFooter>

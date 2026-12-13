@@ -1,12 +1,15 @@
 "use server";
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
+import { updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getUser } from "@/lib/auth/server";
-import type { CartLine } from "@/lib/catalog";
+import { EXPRESS_SHIPPING_CENTS, FREE_SHIPPING_CENTS, STANDARD_SHIPPING_CENTS, type CartLine } from "@/lib/catalog";
+import { stripe } from "@/lib/stripe";
+import { releaseOrder } from "@/server/checkout";
 
 // Guest carts live behind an httpOnly cart_id cookie. A signed-in user's cart is found by user id; the first
 // read after sign-in claims or merges the guest cart (PLAN.md "Cart merge"), so no auth hook is needed.
@@ -145,4 +148,122 @@ export async function toggleWishlist(slug: string): Promise<boolean | null> {
   if (removed.length) return false;
   await db.insert(s.wishlistItems).values({ userId: user.id, productId: product.id }).onConflictDoNothing();
   return true;
+}
+
+class UserError extends Error {}
+
+const shippingRate = (display_name: string, amount: number) => ({
+  shipping_rate_data: { type: "fixed_amount" as const, display_name, fixed_amount: { amount, currency: "usd" }, tax_behavior: "exclusive" as const },
+});
+
+/**
+ * Holds the bag's stock and opens Stripe Checkout (PLAN.md "Checkout and stock reservation"). Prices come from the DB,
+ * never the client. The hold is released when the session expires (30 min) or the shopper cancels.
+ */
+export async function startCheckout(): Promise<{ url: string } | { error: string } | { signIn: true }> {
+  const user = await getUser();
+  if (!user) return { signIn: true };
+  const cartId = await findCart(false);
+  if (!cartId) return { error: "Your bag is empty." };
+
+  let order;
+  try {
+    order = await db.transaction(async (tx) => {
+      const lines = await tx
+        .select({
+          variantId: s.productVariants.id,
+          productId: s.products.id,
+          name: s.products.name,
+          sku: s.productVariants.sku,
+          color: s.productVariants.color,
+          size: s.productVariants.size,
+          priceCents: s.productVariants.priceCents,
+          qty: s.cartItems.qty,
+          colors: s.products.colors,
+          image: sql<string | null>`(select url from product_media m where m.product_id = ${s.products.id} and m.type = 'image' order by m.position limit 1)`,
+        })
+        .from(s.cartItems)
+        .innerJoin(s.productVariants, eq(s.productVariants.id, s.cartItems.variantId))
+        .innerJoin(s.products, eq(s.products.id, s.productVariants.productId))
+        .where(and(eq(s.cartItems.cartId, cartId), eq(s.products.status, "active")))
+        .orderBy(asc(s.cartItems.createdAt));
+      if (!lines.length) throw new UserError("Your bag is empty.");
+
+      for (const l of lines) {
+        const [held] = await tx
+          .update(s.productVariants)
+          .set({ stock: sql`${s.productVariants.stock} - ${l.qty}` })
+          .where(and(eq(s.productVariants.id, l.variantId), gte(s.productVariants.stock, l.qty)))
+          .returning({ id: s.productVariants.id });
+        if (!held) {
+          const [{ stock }] = await tx.select({ stock: s.productVariants.stock }).from(s.productVariants).where(eq(s.productVariants.id, l.variantId));
+          throw new UserError(stock ? `Only ${stock} left of ${l.name}. Lower the quantity to continue.` : `${l.name} just sold out.`);
+        }
+      }
+
+      const subtotalCents = lines.reduce((n, l) => n + l.priceCents * l.qty, 0);
+      const [o] = await tx.insert(s.orders).values({ userId: user.id, email: user.email, subtotalCents, totalCents: subtotalCents }).returning({ id: s.orders.id });
+      const items = lines.map((l) => ({
+        orderId: o.id,
+        productId: l.productId,
+        variantId: l.variantId,
+        name: l.name,
+        sku: l.sku,
+        options: [l.color, l.size].filter(Boolean).join(" · ") || null,
+        imageUrl: l.colors.find((c) => c.name === l.color)?.image ?? l.image ?? "",
+        unitPriceCents: l.priceCents,
+        qty: l.qty,
+      }));
+      await tx.insert(s.orderItems).values(items);
+      await tx.insert(s.orderEvents).values({ orderId: o.id, status: "pending", actor: "Customer" });
+      return { id: o.id, items, subtotalCents };
+    });
+  } catch (err) {
+    if (err instanceof UserError) return { error: err.message };
+    throw err;
+  }
+
+  const app = process.env.NEXT_PUBLIC_APP_URL;
+  const free = order.subtotalCents >= FREE_SHIPPING_CENTS;
+  let url: string;
+  try {
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: "payment",
+        customer_email: user.email,
+        client_reference_id: String(order.id),
+        metadata: { orderId: String(order.id) },
+        line_items: order.items.map((i) => ({
+          quantity: i.qty,
+          price_data: {
+            currency: "usd",
+            unit_amount: i.unitPriceCents,
+            tax_behavior: "exclusive",
+            // Stripe can only show images it can fetch, so local /images paths are left out.
+            product_data: { name: i.name, ...(i.options && { description: i.options }), ...(i.imageUrl.startsWith("https://") && { images: [i.imageUrl] }) },
+          },
+        })),
+        automatic_tax: { enabled: true },
+        shipping_address_collection: { allowed_countries: ["US"] },
+        shipping_options: [
+          shippingRate(free ? "Free standard shipping (3–5 business days)" : "Standard (3–5 business days)", free ? 0 : STANDARD_SHIPPING_CENTS),
+          shippingRate("Express (1–2 business days)", EXPRESS_SHIPPING_CENTS),
+        ],
+        allow_promotion_codes: true,
+        allowed_payment_method_types: ["card"], // wallets (Apple Pay, Google Pay) ride on card
+        expires_at: Math.floor(Date.now() / 1000) + 31 * 60, // Stripe's minimum is 30 min after creation
+        success_url: `${app}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${app}/checkout/cancel?order=${order.id}`,
+      },
+      { idempotencyKey: `checkout-${order.id}` },
+    );
+    await db.update(s.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(s.orders.id, order.id));
+    url = session.url!;
+  } catch (err) {
+    console.error("[checkout] Stripe session failed:", err);
+    await releaseOrder(order.id, "Checkout couldn’t start");
+    return { error: "Checkout couldn’t start. Please try again." };
+  }
+  updateTag("products"); // stock moved
+  return { url };
 }

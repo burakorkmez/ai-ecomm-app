@@ -1,12 +1,15 @@
 "use server";
 
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/server";
 import { sendOrderEmail } from "@/lib/email";
+import { stripe } from "@/lib/stripe";
+import { formatPrice } from "@/lib/utils";
+import { syncRefund } from "@/server/checkout";
 import { getAdminOrder } from "@/server/orders";
 
 // Every action re-checks the admin role: server actions are public endpoints.
@@ -178,4 +181,39 @@ export async function resendConfirmation(orderId: number) {
   if (!order) throw new Error("Order not found");
   if (order.status === "pending") return "This order hasn’t been paid yet.";
   return sendOrderEmail("confirmation", order);
+}
+
+/**
+ * Refunds through Stripe, then records Stripe's running total (the charge.refunded webhook lands as a no-op).
+ * Restocks every line of the ticked products. Resolves to an error message, or null once refunded.
+ */
+export async function refundOrder(orderId: number, amountCents: number, restockSlugs: string[]) {
+  const admin = await requireAdmin();
+  const amount = cents.min(1).parse(amountCents);
+  const slugs = z.array(z.string().max(200)).max(100).parse(restockSlugs);
+  const [o] = await db.select().from(s.orders).where(eq(s.orders.id, orderId));
+  if (!o) return "Order not found.";
+  if (!o.stripePaymentIntentId) return "This order wasn’t paid through Stripe, so it can’t be refunded here.";
+  if (amount > o.totalCents - o.refundedCents) return `Only ${formatPrice(o.totalCents - o.refundedCents)} can still be refunded.`;
+
+  try {
+    // Keyed on the amount already refunded, so a double-click can't refund twice but a later partial refund can.
+    const refund = await stripe.refunds.create(
+      { payment_intent: o.stripePaymentIntentId, amount, metadata: { orderId: String(o.id) } },
+      { idempotencyKey: `refund-${o.id}-${o.refundedCents}-${amount}` },
+    );
+    await syncRefund(await stripe.charges.retrieve(refund.charge as string), admin.name);
+  } catch (err) {
+    console.error("[refund]", err);
+    return err instanceof Error ? err.message : "Stripe couldn’t issue the refund.";
+  }
+
+  if (slugs.length) {
+    await db.execute(sql`update product_variants set stock = product_variants.stock + order_items.qty
+      from order_items join products on products.id = order_items.product_id
+      where order_items.order_id = ${o.id} and order_items.variant_id = product_variants.id and ${inArray(s.products.slug, slugs)}`);
+    updateTag("products");
+  }
+  refresh();
+  return null;
 }

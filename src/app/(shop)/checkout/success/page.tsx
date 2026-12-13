@@ -8,12 +8,10 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/server";
-import { getMyOrders } from "@/server/orders";
+import { confirmCheckout } from "@/server/checkout";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Order confirmed" };
-
-// ponytail: shows the shopper's latest order. Once Stripe is wired, read ?session_id and load that order instead.
 
 const NEXT_STEPS = [
   ["We pack it", "Your order is packed at our Brooklyn studio within one business day."],
@@ -21,17 +19,18 @@ const NEXT_STEPS = [
   ["Track anytime", "Follow every step from Orders in your account."],
 ];
 
-export default function CheckoutSuccessPage() {
+export default function CheckoutSuccessPage({ searchParams }: PageProps<"/checkout/success">) {
   return (
     <Suspense fallback={<Skeleton className="mx-auto mt-16 h-96 max-w-5xl rounded-2xl" />}>
-      <Confirmation />
+      <Confirmation searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Confirmation() {
-  const [user, [order]] = await Promise.all([requireUser(), getMyOrders()]);
-  if (!order) redirect("/account/orders");
+async function Confirmation({ searchParams }: Pick<PageProps<"/checkout/success">, "searchParams">) {
+  const [user, { session_id }] = await Promise.all([requireUser(), searchParams]);
+  const order = typeof session_id === "string" ? await confirmCheckout(session_id, user.id) : undefined;
+  if (!order || order.status === "pending") redirect("/account/orders");
   return (
     <div className="mx-auto max-w-5xl px-4 pt-10 sm:px-6 md:pt-16">
       <div className="flex flex-col items-center text-center">

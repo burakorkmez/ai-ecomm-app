@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requireAdmin, requireUser } from "@/lib/auth/server";
@@ -58,9 +58,12 @@ async function hydrate(rows: OrderRow[]): Promise<AdminOrder[]> {
 
 /* ---------- Customer ---------- */
 
+// A checkout attempt becomes a real order only once Stripe has taken payment; until then (or once it expires) shoppers don't see it.
+const placed = or(isNull(s.orders.stripeCheckoutSessionId), isNotNull(s.orders.stripePaymentIntentId));
+
 export async function getMyOrders(): Promise<AdminOrder[]> {
   const user = await requireUser();
-  return hydrate(await db.select().from(s.orders).where(eq(s.orders.userId, user.id)).orderBy(desc(s.orders.createdAt)));
+  return hydrate(await db.select().from(s.orders).where(and(eq(s.orders.userId, user.id), placed)).orderBy(desc(s.orders.createdAt)));
 }
 
 /** Ownership-checked: someone else's order id reads as "not found". */
@@ -68,13 +71,13 @@ export async function getMyOrder(id: string): Promise<AdminOrder | undefined> {
   const user = await requireUser();
   const n = Number(id);
   if (!Number.isSafeInteger(n)) return undefined;
-  const rows = await db.select().from(s.orders).where(and(eq(s.orders.id, n), eq(s.orders.userId, user.id)));
+  const rows = await db.select().from(s.orders).where(and(eq(s.orders.id, n), eq(s.orders.userId, user.id), placed));
   return (await hydrate(rows))[0];
 }
 
 /** For the stylist chat: the signed-in shopper's orders, or none. */
 export async function getOrdersFor(userId: string): Promise<Order[]> {
-  return hydrate(await db.select().from(s.orders).where(eq(s.orders.userId, userId)).orderBy(desc(s.orders.createdAt)).limit(10));
+  return hydrate(await db.select().from(s.orders).where(and(eq(s.orders.userId, userId), placed)).orderBy(desc(s.orders.createdAt)).limit(10));
 }
 
 /* ---------- Admin ---------- */
@@ -88,8 +91,12 @@ export async function getAdminOrders() {
 export async function getAdminOrder(id: string) {
   await requireAdmin();
   const n = Number(id);
-  if (!Number.isSafeInteger(n)) return undefined;
-  return (await hydrate(await db.select().from(s.orders).where(eq(s.orders.id, n))))[0];
+  return Number.isSafeInteger(n) ? loadOrder(n) : undefined;
+}
+
+/** No auth check: for trusted server code only (Stripe webhook, confirmation emails). */
+export async function loadOrder(id: number) {
+  return (await hydrate(await db.select().from(s.orders).where(eq(s.orders.id, id))))[0];
 }
 
 const DAY = 86_400_000;

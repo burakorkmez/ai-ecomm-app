@@ -9,7 +9,8 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "node --env-file=.env --experimental-strip-types scripts/seed.ts"
+    "db:seed": "node --env-file=.env --experimental-strip-types scripts/seed.ts",
+    "stripe:listen": "set -a && . ./.env && stripe listen --api-key \"$STRIPE_SECRET_KEY\" --events checkout.session.completed,checkout.session.expired,charge.refunded --forward-to localhost:3000/api/stripe/webhook"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

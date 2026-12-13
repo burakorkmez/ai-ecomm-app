@@ -1,14 +1,17 @@
 "use client";
 
+import { useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { LockIcon, MinusIcon, PlusIcon, RotateCcwIcon, ShoppingBagIcon, TruckIcon, XIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2Icon, LockIcon, MinusIcon, PlusIcon, RotateCcwIcon, ShoppingBagIcon, TruckIcon, XIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { FREE_SHIPPING_CENTS, STANDARD_SHIPPING_CENTS } from "@/lib/catalog";
 import { cn, formatPrice } from "@/lib/utils";
+import { startCheckout } from "@/server/cart";
 import { useCartDetails, useStore } from "./store";
 
 type Line = ReturnType<typeof useCartDetails>["lines"][number];
@@ -85,10 +88,22 @@ export function CartLineItem({ line, onNavigate, large }: { line: Line; onNaviga
   );
 }
 
-// ponytail: Stripe isn't connected yet (no keys). Phase 5 turns this into the reserve-stock + Checkout Session action.
 function CheckoutButton({ className, children }: { className?: string; children: React.ReactNode }) {
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const checkout = () =>
+    start(async () => {
+      const res = await startCheckout().catch(() => ({ error: "Something went wrong. Please try again." }));
+      if ("url" in res) return location.assign(res.url); // stays pending until Stripe loads
+      if ("signIn" in res) {
+        toast("Sign in to check out", { description: "Your bag is saved and comes with you." });
+        return router.push("/auth/sign-in");
+      }
+      toast.error("Couldn’t start checkout", { description: res.error });
+    });
   return (
-    <Button size="lg" className={className} onClick={() => toast("Checkout is almost here", { description: "Payments aren’t connected yet. Your bag is saved." })}>
+    <Button size="lg" className={className} disabled={pending} onClick={checkout}>
+      {pending && <Loader2Icon className="animate-spin" />}
       {children}
     </Button>
   );

@@ -8,6 +8,7 @@ export type { Address, Color, OrderStatus, ProductStatus };
 export const LOW_STOCK = 5;
 export const FREE_SHIPPING_CENTS = 7500;
 export const STANDARD_SHIPPING_CENTS = 599;
+export const EXPRESS_SHIPPING_CENTS = 1499;
 /** Listing price filter: [URL value "min-max" in dollars, label]. Shared by the server listing and the client filter form. */
 export const PRICE_RANGES = [
   ["0-100", "Under $100"],

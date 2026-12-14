@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { upload } from "@imagekit/next";
 import {
   ArchiveIcon,
   ChevronLeftIcon,
@@ -13,6 +14,7 @@ import {
   PlusIcon,
   SparklesIcon,
   Trash2Icon,
+  VideoIcon,
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -54,6 +56,23 @@ const slugify = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 const dollars = (cents?: number) => (cents ? (cents / 100).toFixed(2) : "");
+const MB = 1024 * 1024;
+
+/** Uploads one file straight from the browser to ImageKit, signed by the admin-only route. Resolves to its URL. */
+async function uploadFile(file: File, onProgress?: (percent: number) => void) {
+  const res = await fetch("/api/imagekit/auth");
+  if (!res.ok) throw new Error("Only admins can upload. Sign in again and retry.");
+  const { url } = await upload({
+    ...(await res.json()),
+    publicKey: process.env.NEXT_PUBLIC_IMAGEKIT_PUBLIC_KEY!,
+    file,
+    fileName: file.name,
+    folder: "/maison/products",
+    onProgress: onProgress && ((e) => onProgress(Math.round((e.loaded / e.total) * 100))),
+  });
+  return url!;
+}
+const errorText = (e: unknown) => (e instanceof Error ? e.message : "Please try again.");
 
 type VariantRow = { id?: number; sku: string; color: string; size: string; price: string; compareAt: string; stock: string; threshold: string };
 
@@ -84,6 +103,9 @@ export function ProductEditor({ product, categories }: { product?: AdminProduct;
   const [tagDraft, setTagDraft] = useState("");
   const [attributes, setAttributes] = useState<[string, string][]>(product?.specs ?? [["", ""]]);
   const [media, setMedia] = useState<string[]>(product?.gallery ?? []);
+  const [uploading, setUploading] = useState(0); // images in flight
+  const [video, setVideo] = useState(product?.video ?? "");
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
   const [variants, setVariants] = useState<VariantRow[]>(
     (product?.variants ?? [{ id: undefined, sku: "", color: undefined, size: undefined, priceCents: 0, compareAtCents: undefined, stock: 0, lowStockThreshold: LOW_STOCK }]).map(
       (v) => ({
@@ -138,6 +160,7 @@ export function ProductEditor({ product, categories }: { product?: AdminProduct;
       tags,
       specs: attributes.filter(([k, v]) => k.trim() && v.trim()),
       images: media,
+      video: video || undefined,
       seoTitle: metaTitle,
       seoDescription: metaDescription,
       variants: variants.map((v) => ({
@@ -157,10 +180,30 @@ export function ProductEditor({ product, categories }: { product?: AdminProduct;
     if (isNew) router.push(`/admin/products/${res.id}`);
   }
 
-  // ponytail: uploads need ImageKit keys (PLAN.md); until then only existing image URLs can be reordered or removed.
-  function addFiles(files: FileList | null) {
-    if (!files?.length) return;
-    toast("Image uploads aren’t connected yet", { description: "Add ImageKit keys to enable uploads." });
+  async function addFiles(files: FileList | null) {
+    const images = [...(files ?? [])].filter((f) => f.type.startsWith("image/"));
+    const tooBig = images.filter((f) => f.size > 10 * MB);
+    if (tooBig.length) toast.error("Images must be 10 MB or smaller", { description: tooBig.map((f) => f.name).join(", ") });
+    const ok = images.filter((f) => f.size <= 10 * MB);
+    if (!ok.length) return;
+    setUploading((n) => n + ok.length);
+    const results = await Promise.allSettled(ok.map((f) => uploadFile(f).finally(() => setUploading((n) => n - 1))));
+    setMedia((m) => [...m, ...results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))]);
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) toast.error("Some images didn’t upload", { description: errorText(failed.reason) });
+  }
+
+  async function addVideo(file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith("video/")) return void toast.error("Choose a video file");
+    if (file.size > 100 * MB) return void toast.error("Videos must be 100 MB or smaller");
+    setVideoProgress(0);
+    try {
+      setVideo(await uploadFile(file, setVideoProgress));
+    } catch (e) {
+      toast.error("The video didn’t upload", { description: errorText(e) });
+    }
+    setVideoProgress(null);
   }
 
   function moveMedia(i: number, dir: -1 | 1) {
@@ -289,6 +332,11 @@ export function ProductEditor({ product, categories }: { product?: AdminProduct;
                     </div>
                   </div>
                 ))}
+                {Array.from({ length: uploading }, (_, i) => (
+                  <div key={i} className="flex aspect-4/5 items-center justify-center rounded-lg bg-muted ring-1 ring-foreground/10">
+                    <Loader2Icon className="size-5 animate-spin text-muted-foreground" aria-label="Uploading" />
+                  </div>
+                ))}
                 <label
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
@@ -301,8 +349,62 @@ export function ProductEditor({ product, categories }: { product?: AdminProduct;
                   <span>
                     <span className="font-medium text-foreground">Upload</span> or drag images
                   </span>
-                  <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => addFiles(e.target.files)} />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="sr-only"
+                    onChange={(e) => {
+                      addFiles(e.target.files);
+                      e.target.value = ""; // so picking the same file again still fires
+                    }}
+                  />
                 </label>
+              </div>
+
+              <div className="mt-6 flex items-center gap-4 border-t pt-6">
+                <div className="relative aspect-4/5 w-20 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-foreground/10">
+                  {video ? (
+                    <video key={video} src={video} muted loop autoPlay playsInline className="size-full object-cover" />
+                  ) : (
+                    <VideoIcon className="absolute inset-0 m-auto size-5 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <div>
+                    <p className="text-sm font-medium">Video</p>
+                    <p className="text-xs text-muted-foreground">
+                      {videoProgress !== null
+                        ? `Uploading… ${videoProgress}%`
+                        : video
+                          ? "Plays after the images in the product gallery."
+                          : "Optional. A short clip, up to 100 MB."}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <label
+                      className={cn(buttonVariants({ variant: "outline", size: "xs" }), "cursor-pointer", videoProgress !== null && "pointer-events-none opacity-50")}
+                    >
+                      {videoProgress !== null ? <Loader2Icon className="animate-spin" /> : <VideoIcon />}
+                      {video ? "Replace" : "Upload video"}
+                      <input
+                        type="file"
+                        accept="video/*"
+                        className="sr-only"
+                        disabled={videoProgress !== null}
+                        onChange={(e) => {
+                          addVideo(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {video && videoProgress === null && (
+                      <Button type="button" variant="ghost" size="xs" onClick={() => setVideo("")}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -574,7 +676,7 @@ export function ProductEditor({ product, categories }: { product?: AdminProduct;
           <Link href="/admin/products" className={cn(buttonVariants({ variant: "outline" }))}>
             Discard
           </Link>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving || uploading > 0 || videoProgress !== null}>
             {saving && <Loader2Icon className="animate-spin" />}
             {isNew ? "Create product" : "Save changes"}
           </Button>

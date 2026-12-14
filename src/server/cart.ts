@@ -3,10 +3,12 @@
 import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import { updateTag } from "next/cache";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getUser } from "@/lib/auth/server";
+import { sendLowStockAlert, type LowStockRow } from "@/lib/email";
 import { EXPRESS_SHIPPING_CENTS, FREE_SHIPPING_CENTS, STANDARD_SHIPPING_CENTS, type CartLine } from "@/lib/catalog";
 import { stripe } from "@/lib/stripe";
 import { releaseOrder } from "@/server/checkout";
@@ -40,8 +42,11 @@ async function findCart(create: boolean): Promise<string | null> {
 
   let mine = (await db.select({ id: s.carts.id }).from(s.carts).where(eq(s.carts.userId, user.id)))[0]?.id;
   if (guest && !mine) {
-    // First sign-in with a guest cart: it simply becomes theirs.
-    mine = (await db.update(s.carts).set({ userId: user.id, updatedAt: new Date() }).where(and(eq(s.carts.id, guest), isNull(s.carts.userId))).returning({ id: s.carts.id }))[0]?.id;
+    // First sign-in with a guest cart: it simply becomes theirs. If a concurrent request (a second render, a
+    // prefetch) claimed it first, this update matches nothing, so read back the cart that request claimed.
+    mine =
+      (await db.update(s.carts).set({ userId: user.id, updatedAt: new Date() }).where(and(eq(s.carts.id, guest), isNull(s.carts.userId))).returning({ id: s.carts.id }))[0]?.id ??
+      (await db.select({ id: s.carts.id }).from(s.carts).where(eq(s.carts.userId, user.id)))[0]?.id;
   } else if (guest && mine) {
     // One statement: moving rows with DELETE … RETURNING can't double-count if two requests merge at once.
     await db.execute(sql`
@@ -167,6 +172,7 @@ export async function startCheckout(): Promise<{ url: string } | { error: string
   if (!cartId) return { error: "Your bag is empty." };
 
   let order;
+  const lowStock: LowStockRow[] = [];
   try {
     order = await db.transaction(async (tx) => {
       const lines = await tx
@@ -194,11 +200,14 @@ export async function startCheckout(): Promise<{ url: string } | { error: string
           .update(s.productVariants)
           .set({ stock: sql`${s.productVariants.stock} - ${l.qty}` })
           .where(and(eq(s.productVariants.id, l.variantId), gte(s.productVariants.stock, l.qty)))
-          .returning({ id: s.productVariants.id });
+          .returning({ stock: s.productVariants.stock, threshold: s.productVariants.lowStockThreshold });
         if (!held) {
           const [{ stock }] = await tx.select({ stock: s.productVariants.stock }).from(s.productVariants).where(eq(s.productVariants.id, l.variantId));
           throw new UserError(stock ? `Only ${stock} left of ${l.name}. Lower the quantity to continue.` : `${l.name} just sold out.`);
         }
+        // Alert once per crossing: this hold took the variant from above its threshold to at/below it.
+        // ponytail: a hold that expires puts the stock back, so an abandoned checkout can still trigger an alert.
+        if (held.stock <= held.threshold && held.stock + l.qty > held.threshold) lowStock.push({ name: l.name, sku: l.sku, stock: held.stock });
       }
 
       const subtotalCents = lines.reduce((n, l) => n + l.priceCents * l.qty, 0);
@@ -265,5 +274,6 @@ export async function startCheckout(): Promise<{ url: string } | { error: string
     return { error: "Checkout couldn’t start. Please try again." };
   }
   updateTag("products"); // stock moved
+  if (lowStock.length) after(() => sendLowStockAlert(lowStock));
   return { url };
 }

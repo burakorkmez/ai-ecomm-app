@@ -2,7 +2,7 @@ import { Body, Button, Column, Container, Head, Heading, Hr, Html, Link, Preview
 import type { AdminOrder } from "@/lib/catalog";
 import { formatDate, formatPrice } from "@/lib/utils";
 
-export type OrderEmailKind = "confirmation" | "shipped" | "delivered";
+export type OrderEmailKind = "confirmation" | "shipped" | "delivered" | "refunded";
 
 const COPY: Record<OrderEmailKind, { subject: string; heading: string; intro: string }> = {
   confirmation: {
@@ -20,6 +20,11 @@ const COPY: Record<OrderEmailKind, { subject: string; heading: string; intro: st
     heading: "Your order has arrived",
     intro: "we hope you love it. If anything isn’t right, let us know and we’ll make it right.",
   },
+  refunded: {
+    subject: "Your refund is on its way",
+    heading: "We’ve issued your refund",
+    intro: "your refund is on its way back to your original payment method. Most banks show it within 5–10 business days.",
+  },
 };
 
 const TRACKING: Record<string, string> = {
@@ -31,8 +36,8 @@ const TRACKING: Record<string, string> = {
 
 export const orderEmailSubject = (kind: OrderEmailKind, order: AdminOrder) => `${COPY[kind].subject} · ${order.number}`;
 
-/** Confirmation, shipped and delivered emails share one layout; `kind` swaps the copy and the extra block. */
-export function OrderEmail({ kind, order, orderUrl }: { kind: OrderEmailKind; order: AdminOrder; orderUrl: string }) {
+/** All order emails share one layout; `kind` swaps the copy and the extra block. */
+export function OrderEmail({ kind, order, orderUrl, refundCents }: { kind: OrderEmailKind; order: AdminOrder; orderUrl: string; refundCents?: number }) {
   const copy = COPY[kind];
   const first = order.shippingAddress?.name?.split(" ")[0];
   const a = order.shippingAddress;
@@ -68,6 +73,20 @@ export function OrderEmail({ kind, order, orderUrl }: { kind: OrderEmailKind; or
                   <Link href={TRACKING[order.carrier] + encodeURIComponent(order.trackingNumber)} style={{ ...p, color: c.fg, textDecoration: "underline" }}>
                     Track your package
                   </Link>
+                )}
+              </Section>
+            )}
+
+            {kind === "refunded" && refundCents !== undefined && (
+              <Section style={{ backgroundColor: c.muted, borderRadius: 12, padding: "16px 20px", marginBottom: 24 }}>
+                <Text style={label}>Refund</Text>
+                <Text style={{ ...p, margin: "4px 0 0" }}>
+                  {formatPrice(refundCents)} to {order.payment}
+                </Text>
+                {order.refundedCents < order.totalCents && (
+                  <Text style={{ ...small, margin: "4px 0 0" }}>
+                    {formatPrice(order.refundedCents)} of {formatPrice(order.totalCents)} refunded so far
+                  </Text>
                 )}
               </Section>
             )}

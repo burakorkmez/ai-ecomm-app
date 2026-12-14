@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { deleteAccount } from "@/server/account";
 import { submitReview } from "@/server/reviews";
 import {
   AlertDialog,
@@ -32,8 +33,6 @@ import {
 } from "@/components/ui/dialog";
 import { authClient } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
-
-// ponytail: account deletion and reviews are still fake toasts; Phase 7 wires them to server actions.
 
 export function ProfileForm({ name, email }: { name: string; email: string }) {
   const router = useRouter();
@@ -72,6 +71,7 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
 }
 
 export function DeleteAccountDialog() {
+  const [deleting, setDeleting] = useState(false);
   return (
     <AlertDialog>
       <AlertDialogTrigger render={<Button variant="destructive" className="rounded-full px-5" />}>
@@ -89,13 +89,21 @@ export function DeleteAccountDialog() {
           <AlertDialogCancel>Keep my account</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            onClick={() =>
-              // ponytail: Neon's managed auth doesn't expose self-serve deleteUser (POST /delete-user is 404), so requests go
-              // by email for now. Our FKs already cascade cart/wishlist/reviews and unlink orders when a user row is removed.
-              toast("We’ll take it from here", { description: "Email help@maison.example from your account address and we’ll delete it within 48 hours." })
-            }
+            disabled={deleting}
+            onClick={async () => {
+              setDeleting(true);
+              try {
+                await deleteAccount();
+                // Full load on purpose: drops every signed-in page the client router has cached.
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                location.assign("/");
+              } catch {
+                setDeleting(false);
+                toast.error("Couldn’t delete your account. Please try again.");
+              }
+            }}
           >
-            Request deletion
+            {deleting ? "Deleting…" : "Delete my account"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

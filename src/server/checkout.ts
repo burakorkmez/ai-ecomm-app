@@ -89,17 +89,28 @@ export async function releaseOrder(orderId: number, note: string) {
   if (released) revalidateTag("products", "max");
 }
 
-/** Mirrors the charge's running refund total, so refunds from the admin dialog and the Stripe dashboard both land. */
+/**
+ * Mirrors the charge's running refund total, so refunds from the admin dialog and the Stripe dashboard both land,
+ * and emails the customer once per refund (a repeat call sees no change and sends nothing).
+ */
 export async function syncRefund(charge: Stripe.Charge, actor = "Stripe") {
   const pi = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
   if (!pi) return;
-  await db.transaction(async (tx) => {
+  const refund = await db.transaction(async (tx) => {
     const [o] = await tx.select().from(s.orders).where(eq(s.orders.stripePaymentIntentId, pi)).for("update");
-    if (!o || o.refundedCents === charge.amount_refunded) return;
+    if (!o || o.refundedCents === charge.amount_refunded) return null;
     const status = charge.amount_refunded >= o.totalCents ? "refunded" : "partially_refunded";
+    const cents = charge.amount_refunded - o.refundedCents;
     await tx.update(s.orders).set({ refundedCents: charge.amount_refunded, status, updatedAt: new Date() }).where(eq(s.orders.id, o.id));
-    await tx.insert(s.orderEvents).values({ orderId: o.id, status, note: `${formatPrice(charge.amount_refunded - o.refundedCents)} refunded`, actor });
+    await tx.insert(s.orderEvents).values({ orderId: o.id, status, note: `${formatPrice(cents)} refunded`, actor });
+    return { orderId: o.id, cents };
   });
+
+  if (refund)
+    after(async () => {
+      const order = await loadOrder(refund.orderId);
+      if (order) await sendOrderEmail("refunded", order, refund.cents);
+    });
 }
 
 /** Success page: the shopper can land before the webhook does, so settle the order from the session itself. */

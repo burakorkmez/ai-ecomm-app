@@ -97,7 +97,7 @@ function CheckoutButton({ className, children }: { className?: string; children:
       if ("url" in res) return location.assign(res.url); // stays pending until Stripe loads
       if ("signIn" in res) {
         toast("Sign in to check out", { description: "Your bag is saved and comes with you." });
-        return router.push("/auth/sign-in");
+        return router.push("/auth/sign-in?next=/cart");
       }
       toast.error("Couldn’t start checkout", { description: res.error });
     });

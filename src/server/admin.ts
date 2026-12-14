@@ -31,6 +31,7 @@ const ProductInput = z.object({
   tags: z.array(z.string().trim().min(1).max(50)).max(30),
   specs: z.array(z.tuple([z.string().trim().min(1).max(100), z.string().trim().min(1).max(500)])).max(40),
   images: z.array(z.string().max(2000).regex(/^(\/|https:\/\/)/, "Images must be uploaded first")).max(20),
+  video: z.string().max(2000).regex(/^(\/|https:\/\/)/, "The video must be uploaded first").optional(),
   seoTitle: z.string().trim().max(200),
   seoDescription: z.string().trim().max(500),
   variants: z
@@ -110,9 +111,13 @@ export async function saveProduct(input: ProductInput): Promise<{ id?: number; e
         else await tx.insert(s.productVariants).values({ ...row, productId: id });
       }
 
-      // Images: replace in the submitted order (videos are left alone).
-      await tx.delete(s.productMedia).where(and(eq(s.productMedia.productId, id), eq(s.productMedia.type, "image")));
-      if (p.images.length) await tx.insert(s.productMedia).values(p.images.map((url, position) => ({ productId: id, url, alt: p.name, position })));
+      // Media: replace with what was submitted (images in order, then the one video).
+      await tx.delete(s.productMedia).where(eq(s.productMedia.productId, id));
+      const media = [
+        ...p.images.map((url, position) => ({ productId: id, url, alt: p.name, position })),
+        ...(p.video ? [{ productId: id, url: p.video, alt: p.name, type: "video" as const, position: 0 }] : []),
+      ];
+      if (media.length) await tx.insert(s.productMedia).values(media);
       return id;
     });
     updateTag("products");

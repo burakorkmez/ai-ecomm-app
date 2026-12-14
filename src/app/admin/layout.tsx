@@ -18,7 +18,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
       <aside className="sticky top-0 flex h-svh w-60 shrink-0 flex-col border-r bg-secondary/40 px-3 py-5">
         <Link href="/admin" className="mb-7 flex items-center gap-2.5 px-3">
           <LogoMark className="size-7" />
-          <span className="font-heading text-xl leading-none">
+          <span className="translate-y-[0.09em] font-heading text-xl leading-none">
             {STORE_NAME} <span className="text-muted-foreground italic">Admin</span>
           </span>
         </Link>
